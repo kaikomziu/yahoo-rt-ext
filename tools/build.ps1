@@ -9,7 +9,7 @@ $name = "リアルタイム検索ウォッチャー"
 
 # zipに入れるもの（tools や dist は入れない）
 $files = @("manifest.json", "setting.json", "popup.html", "popup.css", "popup.js",
-           "common.js", "background.js", "icons", "導入方法.txt")
+           "common.js", "ai.js", "background.js", "icons", "導入方法.txt")
 
 $dist = Join-Path $root "dist"
 $stage = Join-Path $dist $name

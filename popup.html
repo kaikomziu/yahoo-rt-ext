@@ -46,6 +46,11 @@
         <label class="toggle"><input type="checkbox" id="hideClosed"> 〆を隠す</label>
         <label class="toggle"><input type="checkbox" id="onePerUser"> 同じ人は最新だけ</label>
       </div>
+      <div class="frow ai">
+        <label class="toggle"><input type="checkbox" id="useAi"> ローカルAIで読み取る</label>
+        <button id="aiPrepare" type="button" class="link" hidden>AIを準備する</button>
+        <span id="aiState" class="hint"></span>
+      </div>
       <div class="frow end">
         <button id="clearFilter" type="button" class="link">絞り込みを解除</button>
         <button id="reset" type="button" class="link" title="タブを setting.json の検索語に戻す">タブを初期に戻す</button>
@@ -56,6 +61,7 @@
   <main id="list"></main>
   <div id="toast"></div>
   <script src="common.js"></script>
+  <script src="ai.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

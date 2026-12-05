@@ -186,6 +186,7 @@ async function refresh() {
     highlightAfter = lastSeen;
     copied = await loadCopied();
     render();
+    ai.request(lastEntries);
     // 見た所までを記録して、アイコンの新着数を消す
     lastSeen = Math.max(lastSeen, ...lastEntries.map(e => e.createdAt));
     await saveSeen(query, lastSeen);
@@ -247,8 +248,9 @@ function renderCard({ e, info, dup }) {
   if (info.host) tags.push(`主 ${info.host}%`);
   if (info.want) tags.push(`求 ${info.want}%`);
   if (info.closed) tags.push("〆");
-  if (tags.length) {
+  if (tags.length || info.ai) {
     const box = el("div", "tags");
+    if (info.ai) { const a = el("span", "tag ai", "AI"); a.title = "ローカルAIで読み取りました"; box.appendChild(a); }
     tags.forEach(t => box.appendChild(el("span", "tag", t)));
     card.appendChild(box);
   }
@@ -279,7 +281,7 @@ function renderCard({ e, info, dup }) {
 
 function render() {
   if (!setting.query) return;
-  const items = filterEntries(lastEntries, setting);
+  const items = filterEntries(lastEntries, setting, (e, info) => mergeAi(info, ai.get(e)));
   if (!items.length) {
     $list.replaceChildren(el("div", "empty", lastEntries.length ? "条件に合う部屋がありません" : "見つかりませんでした"));
   } else {
@@ -360,6 +362,61 @@ $("reset").addEventListener("click", async () => {
   await openQuery();
 });
 
+// ---------- ローカルAI ----------
+
+const AI_STATE_TEXT = {
+  unavailable: "このChromeでは使えません（Chrome 138以降・空き22GB以上・GPU 4GB超かメモリ16GB以上が必要）",
+  downloadable: "初回はAIモデルのダウンロード（数GB）が必要です",
+  downloading: "AIモデルをダウンロード中…",
+  available: "",
+  error: "AIの準備に失敗しました",
+  none: ""
+};
+
+function renderAiState() {
+  $("useAi").checked = ai.enabled;
+  let text = ai.enabled ? AI_STATE_TEXT[ai.state] || "" : "";
+  if (ai.enabled && ai.state === "downloading" && ai.progress) text = `AIモデルをダウンロード中… ${Math.floor(ai.progress * 100)}%`;
+  if (ai.enabled && ai.state === "available") text = ai.queue.length ? `AIが読み取り中…（残り${ai.queue.length}件）` : "AIが読み取った投稿には「AI」と出ます";
+  $("aiState").textContent = text;
+  // 他で始まったダウンロードの続きも、ボタンを押さないと再開できない
+  const needClick = ai.state === "downloadable" || ai.state === "error" || (ai.state === "downloading" && !ai.progress);
+  $("aiPrepare").hidden = !(ai.enabled && needClick);
+}
+
+ai.onChange = () => {
+  renderAiState();
+  if (lastEntries.length) render();
+};
+
+async function startAi() {
+  renderAiState();
+  if (ai.state === "available") ai.request(lastEntries);
+}
+
+$("useAi").addEventListener("change", async () => {
+  ai.enabled = $("useAi").checked;
+  await saveOverride({ useAi: ai.enabled });
+  if (ai.enabled) await ai.checkState();
+  render();
+  await startAi();
+});
+
+// モデルのダウンロードはボタンを押したとき（クリックの直後）にしか始められない
+$("aiPrepare").addEventListener("click", async () => {
+  try {
+    ai.state = "downloading";
+    renderAiState();
+    await ai.prepare();
+    toast("ローカルAIの準備ができました");
+    await startAi();
+  } catch (e) {
+    console.warn(e);
+    ai.state = "error";
+    renderAiState();
+  }
+});
+
 // ---------- 検索欄 ----------
 
 $("searchForm").addEventListener("submit", async ev => {
@@ -407,6 +464,8 @@ async function initUpdate() {
   renderTabs();
   fillFilterInputs();
   initUpdate();
+  await ai.init(setting.useAi);
+  renderAiState();
   await openQuery();
   const sec = Number(setting.autoRefreshSec);
   if (sec > 0) setInterval(refresh, Math.max(sec, 10) * 1000);

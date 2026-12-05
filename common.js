@@ -13,7 +13,8 @@ const DEFAULT_SETTING = {
   leftFilter: "all", // all / one（あと1人だけ）/ two（2人以上空き）
   minTimes: 0,
   maxTimes: 0,
-  roomOnly: false   // ルーム番号がある投稿だけ
+  roomOnly: false,  // ルーム番号がある投稿だけ
+  useAi: false      // Chrome 内蔵のローカルAIで本文を読み取る
 };
 
 // 更新の確認先（GitHub の Releases）
@@ -140,7 +141,8 @@ function parsePost(e) {
   const times = (t.match(/(\d{1,2})\s*回/) || [])[1] || null;
   // 主・募（求）の倍率
   const host = (t.match(/主[^\d\n]{0,4}(\d{3})/) || [])[1] || null;
-  const want = (t.match(/[募求][^\d\n]{0,4}(\d{3})/) || [])[1] || null;
+  // 「#プロセカ募集」の「募」は拾わない
+  const want = (t.match(/(?:求|募(?!集))[^\d\n]{0,4}(\d{3})/) || [])[1] || null;
 
   // 〆・締め切り
   const closed = /〆|締め|募集終了|埋まりました|しめました|満員/.test(t);
@@ -164,12 +166,13 @@ function matchFilter(info, st) {
 }
 
 // 表示用に絞り込む。返り値の filtered は条件で隠した件数
-function filterEntries(entries, st) {
+// enhance(e, info) を渡すと、読み取り結果を差し替えられる（ローカルAI用）
+function filterEntries(entries, st, enhance) {
   const out = [];
   const byKey = new Map();
   let filtered = 0;
   for (const e of entries) {
-    const info = parsePost(e);
+    const info = enhance ? enhance(e, parsePost(e)) : parsePost(e);
     const item = { e, info, dup: 1 };
     if (st.onePerUser) {
       // 新しい順なので最初が最新。最新が〆なら、その人の前の募集もまとめて消える
