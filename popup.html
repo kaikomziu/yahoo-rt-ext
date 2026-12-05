@@ -19,6 +19,7 @@
       <button type="submit" id="refresh" title="検索・更新">↻</button>
       <button type="button" id="compose" class="iconBtn" title="募集文を作る">✎</button>
       <button type="button" id="popout" class="iconBtn" title="別ウィンドウで開く">⧉</button>
+      <button type="button" id="help" class="iconBtn" title="使い方（チュートリアル）">？</button>
     </form>
 
     <button id="filterToggle" type="button">
@@ -96,6 +97,7 @@
         <span class="hint">クラウドのAIを使うと、投稿の本文がそのサービスに送られます。APIキーはこのブラウザの中だけに保存します</span>
       </div>
       <div class="frow end">
+        <button id="helpPage" type="button" class="link">使い方のページ</button>
         <button id="clearFilter" type="button" class="link">絞り込みを解除</button>
         <button id="reset" type="button" class="link" title="タブを setting.json の検索語に戻す">タブを初期に戻す</button>
       </div>
@@ -130,5 +132,6 @@
   <script src="common.js"></script>
   <script src="ai.js"></script>
   <script src="popup.js"></script>
+  <script src="tutorial.js"></script>
 </body>
 </html>

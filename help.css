@@ -1,0 +1,50 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 15px/1.8 "Segoe UI", "Yu Gothic UI", sans-serif;
+  color: #1a1a1a;
+  background: #f6f6f7;
+}
+a { color: #1a5fd0; }
+code, kbd { font-family: Consolas, monospace; font-size: 13px; }
+code { background: #ececef; padding: 1px 5px; border-radius: 4px; }
+kbd { display: inline-block; min-width: 22px; padding: 0 6px; border: 1px solid #ccc; border-bottom-width: 2px; border-radius: 5px; background: #fff; text-align: center; }
+
+.hero { display: flex; align-items: center; gap: 16px; max-width: 820px; margin: 0 auto; padding: 32px 20px 16px; }
+.hero img { border-radius: 14px; }
+.hero h1 { margin: 0; font-size: 24px; }
+.hero p { margin: 2px 0 0; color: #555; }
+
+.toc { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: 820px; margin: 0 auto; padding: 10px 20px; background: rgba(246,246,247,.95); border-bottom: 1px solid #e3e3e6; font-size: 13px; }
+.toc a { color: #444; text-decoration: none; }
+.toc a:hover { color: #e0245e; }
+
+main { max-width: 820px; margin: 0 auto; padding: 8px 20px 24px; }
+section { background: #fff; border: 1px solid #ececee; border-radius: 14px; padding: 18px 22px; margin: 14px 0; scroll-margin-top: 56px; }
+h2 { margin: 0 0 8px; font-size: 18px; border-left: 4px solid #e0245e; padding-left: 10px; }
+dl { margin: 8px 0; }
+dt { font-weight: 700; margin-top: 8px; }
+dd { margin: 0 0 0 1em; color: #333; }
+.note { font-size: 13px; color: #666; background: #f6f6f7; border-radius: 8px; padding: 6px 10px; }
+.warn { color: #c33; font-weight: 600; }
+pre { background: #1a1a1a; color: #eee; padding: 12px 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; line-height: 1.6; }
+details { border-top: 1px solid #eee; padding: 6px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+details p { margin: 4px 0 4px 1em; color: #444; }
+
+/* 画面の見方の見本 */
+.mock { max-width: 380px; border: 1px solid #ececee; border-radius: 10px; padding: 10px; font-size: 13px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.mockRow { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.mockRow:first-child { margin-top: 0; }
+.room { padding: 3px 10px; border-radius: 8px; background: #1a1a1a; color: #fff; font: 700 17px Consolas, monospace; }
+.room small { font: 11px "Segoe UI", sans-serif; opacity: .7; }
+.left { padding: 1px 8px; border-radius: 10px; background: #fde8e8; color: #c33; font-weight: 700; font-size: 12px; }
+.time { margin-left: auto; color: #1f8a4c; font-weight: 700; font-size: 12px; }
+.tag { padding: 0 6px; border-radius: 4px; background: #f0f0f2; font-size: 11px; color: #444; }
+.tag.note { background: #fff4e0; color: #8a5a00; }
+.hist { font-size: 11px; color: #777; }
+.hist b { color: #c33; }
+.foot { color: #aaa; }
+.open { margin-left: auto; border: 1px solid #ddd; border-radius: 6px; padding: 0 8px; font-size: 11px; color: #555; }
+
+footer { text-align: center; color: #999; font-size: 12px; padding: 8px 0 32px; }

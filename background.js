@@ -100,7 +100,11 @@ chrome.notifications.onClicked.addListener(id => {
   openWindow();
 });
 
-chrome.runtime.onInstalled.addListener(setupAlarm);
+chrome.runtime.onInstalled.addListener(details => {
+  setupAlarm();
+  // 初めて入れたときは使い方のページを開く
+  if (details.reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("help.html") });
+});
 chrome.runtime.onStartup.addListener(setupAlarm);
 chrome.alarms.onAlarm.addListener(a => {
   if (a.name === "check") checkNew();

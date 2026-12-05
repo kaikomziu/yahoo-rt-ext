@@ -465,6 +465,11 @@ $("popout").addEventListener("click", async () => {
   if (r && r.ok) window.close();
 });
 
+// ---------- 使い方 ----------
+// （チュートリアルの中身は tutorial.js）
+$("help").addEventListener("click", () => tutorial.start());
+$("helpPage").addEventListener("click", () => openHelp());
+
 // ---------- 募集文を作る ----------
 
 const C_FIELDS = ["cSong", "cRoom", "cTimes", "cLeft", "cHost", "cWant", "cNote", "cTags"];
@@ -685,6 +690,7 @@ async function initUpdate() {
   renderAiState();
   await openQuery();
   startTimer();
+  tutorial.maybeStart();
   // 経過時間の表示を進める
   setInterval(() => { if (lastEntries.length) render(); }, 15000);
 })();

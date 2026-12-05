@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>使い方 - リアルタイム検索ウォッチャー</title>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <header class="hero">
+    <img src="icons/icon128.png" alt="" width="64" height="64">
+    <div>
+      <h1>リアルタイム検索ウォッチャー</h1>
+      <p>Yahoo!リアルタイム検索の募集を、小窓でサッと見る拡張機能の使い方です。</p>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <a href="#start">はじめに</a>
+    <a href="#screen">画面の見方</a>
+    <a href="#search">検索とタブ</a>
+    <a href="#filter">絞り込み</a>
+    <a href="#people">お気に入り・隠す</a>
+    <a href="#notify">通知と自動更新</a>
+    <a href="#ai">AIで読み取る</a>
+    <a href="#compose">募集文を作る</a>
+    <a href="#window">別ウィンドウ</a>
+    <a href="#setting">setting.json</a>
+    <a href="#faq">よくある質問</a>
+    <a href="#update">新しい版に入れ替える</a>
+  </nav>
+
+  <main>
+    <section id="start">
+      <h2>はじめに</h2>
+      <ol>
+        <li>ツールバーのパズルのマークから「リアルタイム検索ウォッチャー」のピン📌を押して、アイコンを出しておきます。</li>
+        <li>アイコンを押すと小窓が開き、新しい順に投稿が出ます。</li>
+        <li>初めて開いたときはチュートリアルが始まります。小窓の上の <kbd>？</kbd> でいつでも見直せます。</li>
+      </ol>
+      <p class="note">小窓に「アクセスを許可する」と出たら押してください。Yahoo!から検索結果を取ってくるのに使います。</p>
+    </section>
+
+    <section id="screen">
+      <h2>画面の見方</h2>
+      <div class="mock">
+        <div class="mockRow"><span class="room">36220 <small>コピー</small></span><span class="left one">あと1人</span><span class="time">2分前</span></div>
+        <div class="mockRow tags"><span class="tag">3回</span><span class="tag">主 222%</span><span class="tag">求 220%</span><span class="tag note">途中抜けNG</span></div>
+        <div class="mockRow hist">人数 @4 → @2 → <b>@1</b></div>
+        <div class="mockRow foot">☆ 🚫 <span class="open">Xで開く</span></div>
+      </div>
+      <dl>
+        <dt>黒いボタン（ルーム番号）</dt><dd>押すとルーム番号をコピーします。コピーした部屋は緑になり、カードが3時間薄くなります。</dd>
+        <dt>あと◯人</dt><dd>残りの人数です。あと1人は赤で出ます。</dd>
+        <dt>タグ</dt><dd>回数・主の倍率・求める倍率（求）・〆などです。オレンジのタグは途中抜けなどの条件です。</dd>
+        <dt>人数 @4 → @1</dt><dd>同じ部屋の「あと◯人」の移り変わりです。埋まりかけかどうかがわかります。</dd>
+        <dt>枠の色</dt><dd>黄色い枠は前に見たときより新しい投稿、金色はお気に入りの主の部屋です。30分以上前の投稿は薄くなります。</dd>
+      </dl>
+    </section>
+
+    <section id="search">
+      <h2>検索とタブ</h2>
+      <ul>
+        <li>上の欄に検索語を入れて <kbd>Enter</kbd>。<code>/</code> で区切ると、<b>全部の言葉を含む</b>投稿だけを探します。例）<code>プロセカ募集/ロスエン</code></li>
+        <li>「＋」で検索語のタブを足して、タブで切り替えます（8個まで）。× で消せます。</li>
+        <li><kbd>↻</kbd> ですぐに更新します。</li>
+      </ul>
+    </section>
+
+    <section id="filter">
+      <h2>絞り込み</h2>
+      <p>「絞り込み ▾」を押すと開きます。効いている条件の数が赤い数字で出ます。</p>
+      <dl>
+        <dt>自分の倍率</dt><dd>これより高い「求」の部屋を隠します。</dd>
+        <dt>空き</dt><dd>あと1人だけ／2人以上空き。</dd>
+        <dt>回数</dt><dd>◯〜◯回の部屋だけ。</dd>
+        <dt>ルーム番号ありだけ・〆を隠す・同じ人は最新だけ</dt><dd>同じ人が何度も投稿していても、最新の1件だけになります（最新が〆なら隠れます）。</dd>
+      </dl>
+      <p>「絞り込みを解除」で元に戻ります。</p>
+    </section>
+
+    <section id="people">
+      <h2>お気に入り・隠す</h2>
+      <ul>
+        <li>カードの下の <b>☆</b> で、その人をお気に入りの主にします。その人の部屋はいつも一番上に出ます。</li>
+        <li><b>🚫</b> で、その人の投稿を隠します。</li>
+        <li>どちらも「絞り込み」の中の「隠した人を戻す」「お気に入りを解除」で元に戻せます。</li>
+      </ul>
+    </section>
+
+    <section id="notify">
+      <h2>通知と自動更新</h2>
+      <ul>
+        <li>小窓を閉じていても1分ごとに確認して、新しい募集の数をアイコンに赤く出します。</li>
+        <li>条件に合う新しい部屋が出たら、画面の端に<b>通知</b>が出ます。同じ部屋は一度だけです。通知を押すと別ウィンドウで開きます。</li>
+        <li>通知は「絞り込み」の中の「新しい部屋を通知」で止められます。</li>
+        <li>小窓を開いている間の自動更新の間隔は、「絞り込み」の中で 10秒〜5分・しない から選べます。</li>
+      </ul>
+      <p class="note">通知が出ないときは、Windows の「設定 → システム → 通知」で、使っているブラウザの通知がオンになっているか確かめてください。</p>
+    </section>
+
+    <section id="ai">
+      <h2>AIで読み取る（なくても使えます）</h2>
+      <p>投稿の書き方はみんなバラバラなので、ふつうの読み取りでは倍率や人数を間違えることがあります。AIをオンにすると、より正しく読めます（精度はそこそこ、1件数秒）。</p>
+      <p>「絞り込み」の中の「AIで読み取る」をオンにして、横の欄で使うAIを選びます。</p>
+      <dl>
+        <dt>自動で探す（おすすめ）</dt><dd>PCで動いているAIを、Ollama → LM Studio・Jan・llama.cpp・KoboldCpp → Chrome内蔵AI の順に探して使います。</dd>
+        <dt>Ollama</dt><dd><a href="https://ollama.com" target="_blank">ollama.com</a> から入れて起動し、コマンドで <code>ollama pull qwen3:8b</code> と入力してモデルを入れます。Vivaldi など、どのブラウザでも使えます。</dd>
+        <dt>OpenAI互換</dt><dd>接続先のURL・モデル名・APIキーを入れて「接続」。LM Studio などPCのAI（例 <code>http://127.0.0.1:1234/v1</code>）のほか、OpenAI・Gemini・Groq・OpenRouter などクラウドのAIも使えます。<br><span class="warn">クラウドのAIを使うと、投稿の本文がそのサービスに送られます。</span>APIキーはこのブラウザの中だけに保存します。</dd>
+        <dt>Chrome内蔵AI</dt><dd>Google Chrome 138以降で、空き容量22GB以上・GPUメモリ4GB超かメモリ16GB以上のPCで使えます。初回は「AIを準備する」でモデル（数GB）をダウンロードします。Vivaldi などには入っていません。</dd>
+      </dl>
+      <p>AIが読み取った投稿には青い「AI」のタグが付きます。</p>
+    </section>
+
+    <section id="compose">
+      <h2>募集文を作る</h2>
+      <ol>
+        <li>小窓の上の <kbd>✎</kbd> を押します。</li>
+        <li>曲・ルーム番号・回数・あと何人・倍率・条件を入れると、下に募集文ができます（直接書き直してもOK）。</li>
+        <li>「コピー」するか、「Xで投稿」でXの投稿画面を開きます。</li>
+      </ol>
+      <p>入れた内容は覚えておくので、次からはルーム番号を変えるだけで済みます。</p>
+    </section>
+
+    <section id="window">
+      <h2>別ウィンドウ</h2>
+      <p>小窓の上の <kbd>⧉</kbd> で、別ウィンドウで開きます。小窓と違って勝手に閉じないので、画面の横に置いておけます。</p>
+    </section>
+
+    <section id="setting">
+      <h2>setting.json（くわしい人向け）</h2>
+      <p>拡張のフォルダの中の <code>setting.json</code> で、最初の設定を変えられます。書き換えたら拡張機能のページで ↻ を押してください。</p>
+<pre>{
+  "query": "プロセカ募集/ロスエン",   // 最初の検索語
+  "tabs": ["プロセカ募集/ロスエン", "プロセカ募集/マスター"], // タブをまとめて決める
+  "results": 40,                      // 1回に取る件数
+  "autoRefreshSec": 30,               // 自動更新の間隔（秒）
+  "badgeCheckMin": 1,                 // 閉じているときの確認の間隔（分）
+  "ollamaModel": "qwen3:8b"           // Ollama で使うモデル（省略で自動）
+}</pre>
+      <p class="note">// のメモは説明用です。実際のファイルには書かないでください。</p>
+    </section>
+
+    <section id="faq">
+      <h2>よくある質問</h2>
+      <details><summary>「取得に失敗しました」と出る</summary><p>少し待ってから ↻ を押してください。続くときは、Yahoo!リアルタイム検索の仕組みが変わったのかもしれません。</p></details>
+      <details><summary>倍率や人数が間違っている</summary><p>書き方がめずらしい投稿は読み間違えることがあります。「AIで読み取る」をオンにすると、少し正確になります。</p></details>
+      <details><summary>「AIが見つかりません」と出る</summary><p>Ollama や LM Studio が起動しているか確かめて、「もう一度探す」を押してください。AIがなくても、ふつうの読み取りで使えます。</p></details>
+      <details><summary>ブラウザを起動すると「デベロッパーモードの拡張機能」の注意が出る</summary><p>ストアを通さずに入れた拡張なので出ます。そのまま使えます。</p></details>
+      <details><summary>設定を最初に戻したい</summary><p>「絞り込み」の中の「絞り込みを解除」「タブを初期に戻す」を押してください。</p></details>
+    </section>
+
+    <section id="update">
+      <h2>新しい版に入れ替える</h2>
+      <p>新しい版が出ると、小窓の上に赤い帯でお知らせが出ます（アイコンには「↑」）。</p>
+      <ol>
+        <li>お知らせの「ダウンロード」か、<a href="https://github.com/kaikomziu/yahoo-rt-ext/releases/latest" target="_blank">公開ページ</a>から新しいzipを取ってきて展開します。</li>
+        <li>中身を、前に入れたフォルダへ上書きします。</li>
+        <li>拡張機能のページで、この拡張の ↻（再読み込み）を押します。</li>
+      </ol>
+      <p>タブや絞り込みの設定はそのまま残ります。</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Yahoo!公式のものではありません。<span id="ver"></span></p>
+  </footer>
+  <script src="help.js"></script>
+</body>
+</html>
