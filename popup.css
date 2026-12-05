@@ -2,6 +2,7 @@
 body {
   width: 420px;
   height: 580px;
+  position: relative;
   margin: 0;
   font: 13px/1.5 "Segoe UI", "Yu Gothic UI", sans-serif;
   color: #1a1a1a;
@@ -250,3 +251,34 @@ header {
 .frow.aicustom #aiUrl { grid-column: 1 / -1; }
 .frow.aicustom .hint { grid-column: 1 / -1; }
 #aiConnect { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: #111; color: #fff; font: inherit; cursor: pointer; }
+
+/* 別ウィンドウで開いたときは、ウィンドウいっぱいに */
+body.win { width: 100vw; height: 100vh; }
+.iconBtn { width: 32px; height: 32px; border: 1px solid #d5d5d8; border-radius: 8px; background: #fff; color: #333; font-size: 15px; cursor: pointer; }
+.iconBtn:hover { background: #f2f2f3; }
+
+/* お気に入り・隠す・人数の移り変わり */
+.card.fav { border-color: #e8b923; background: #fffdf3; }
+.favMark { color: #d9a400; font-weight: 700; }
+.history { margin-top: 4px; font-size: 11px; color: #777; }
+.history b { color: #c33; }
+.footBtn { border: none; background: none; color: #aaa; font-size: 13px; cursor: pointer; padding: 0 2px; }
+.footBtn:hover { color: #333; }
+.footBtn.on { color: #d9a400; }
+.tag.note { background: #fff4e0; color: #8a5a00; }
+#autoRefreshSec { height: 24px; border: 1px solid #d5d5d8; border-radius: 6px; font: inherit; }
+
+/* 募集文を作る */
+#composer { position: absolute; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding: 16px 10px; z-index: 10; overflow-y: auto; }
+#composer[hidden] { display: none; }
+.sheet { width: 100%; max-width: 420px; background: #fff; border-radius: 12px; padding: 12px; font-size: 12px; }
+.sheetHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 14px; }
+.sheet .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sheet label { display: flex; flex-direction: column; gap: 2px; color: #555; }
+.sheet label.wide { margin-top: 6px; }
+.sheet input, .sheet select, .sheet textarea { height: 28px; padding: 0 8px; border: 1px solid #d5d5d8; border-radius: 6px; font: inherit; color: #1a1a1a; min-width: 0; }
+.sheet textarea { height: auto; padding: 6px 8px; margin-top: 8px; width: 100%; resize: vertical; }
+.sheetFoot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.sheetFoot .hint { margin-right: auto; color: #999; }
+.sheetFoot button { height: 30px; padding: 0 14px; border: 1px solid #d5d5d8; border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
+.sheetFoot button.dark { background: #111; color: #fff; border-color: #111; }

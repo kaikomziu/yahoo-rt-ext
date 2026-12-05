@@ -8,6 +8,8 @@ const AI_LANG = {
 };
 
 const AI_CACHE_MAX = 400;
+// 読み取る項目を変えたら上げる（古い結果は捨てて読み直す）
+const AI_CACHE_VER = 2;
 
 const AI_SYSTEM = `あなたはプロセカ（プロジェクトセカイ）の協力ライブ募集の投稿を読み取る係です。
 投稿から次の項目を読み取り、JSONだけを返します。書かれていない項目は null にします。
@@ -17,15 +19,16 @@ const AI_SYSTEM = `あなたはプロセカ（プロジェクトセカイ）の�
 - host: 主（部屋を立てた人）の倍率。「主:214」「主 250」「主→224%」の数字。後ろの「31.1」のような小数や「40万」は総合力なので無視
 - want: 求める倍率（募集する人に求める最低の倍率）。「募:200↑」「求２００↑」「募）240％」の数字
 - closed: 締め切っていれば true（〆、締め、埋まりました、満員、募集終了 など）。それ以外は false
+- notes: 参加の条件を短いタグにした配列（最大4つ、1つ8文字まで）。例 "途中抜けNG" "途中抜けOK" "SFゆる" "SFあり" "待てる方" "スタンプ同じ" "ベテラン" "火消し" "周回"。なければ空の配列
 ハッシュタグ「#プロセカ募集」の「募」は求める倍率ではありません。`;
 
 const AI_EXAMPLES = [
   ["ベテラン　ロスエン5回@/1 あと1人！ 🔑37909  主:214  31.1 募:200↑  途中抜け❌ #プロセカ募集　#プロセカ協力",
-    { room: "37909", left: 1, times: 5, host: 214, want: 200, closed: false }],
+    { room: "37909", left: 1, times: 5, host: 214, want: 200, closed: false, notes: ["ベテラン", "途中抜けNG"] }],
   ["ロスエン 周回 あと2人です 🗝【 13914  】 主  250 43.7 募  230% 途中抜け○ #プロセカ募集",
-    { room: "13914", left: 2, times: null, host: 250, want: 230, closed: false }],
+    { room: "13914", left: 2, times: null, host: 250, want: 230, closed: false, notes: ["周回", "途中抜けOK"] }],
   ["ロスエン火消し5回 @4名 主264% 40万 募240%⬆️  🗝️44545 〆ました #プロセカ募集",
-    { room: "44545", left: 4, times: 5, host: 264, want: 240, closed: true }]
+    { room: "44545", left: 4, times: 5, host: 264, want: 240, closed: true, notes: ["火消し"] }]
 ];
 
 const AI_SCHEMA = {
@@ -36,9 +39,10 @@ const AI_SCHEMA = {
     times: { type: ["integer", "null"] },
     host: { type: ["integer", "null"] },
     want: { type: ["integer", "null"] },
-    closed: { type: "boolean" }
+    closed: { type: "boolean" },
+    notes: { type: "array", items: { type: "string" }, maxItems: 4 }
   },
-  required: ["room", "left", "times", "host", "want", "closed"]
+  required: ["room", "left", "times", "host", "want", "closed", "notes"]
 };
 
 const OLLAMA_URL = "http://127.0.0.1:11434";
@@ -71,12 +75,13 @@ const ai = {
   running: false,
   onChange: () => {}, // 状態や結果が変わったら呼ぶ（小窓の再表示）
 
-  async init(enabled, opt = {}) {
+  // probe=false なら保存済みの結果を読むだけで、AIは探さない（裏側の定期チェック用）
+  async init(enabled, opt = {}, probe = true) {
     this.enabled = !!enabled;
     this.configure(opt);
-    const { aiCache = {} } = await chrome.storage.local.get("aiCache");
-    this.cache = aiCache;
-    if (this.enabled) await this.checkState();
+    const { aiCache = {}, aiCacheVer } = await chrome.storage.local.get(["aiCache", "aiCacheVer"]);
+    this.cache = aiCacheVer === AI_CACHE_VER ? aiCache : {};
+    if (this.enabled && probe) await this.checkState();
   },
 
   // 設定（setting.json と小窓で変えた内容）を取り込む
@@ -303,7 +308,7 @@ const ai = {
   async save() {
     const keys = Object.keys(this.cache);
     if (keys.length > AI_CACHE_MAX) for (const k of keys.slice(0, keys.length - AI_CACHE_MAX)) delete this.cache[k];
-    await chrome.storage.local.set({ aiCache: this.cache });
+    await chrome.storage.local.set({ aiCache: this.cache, aiCacheVer: AI_CACHE_VER });
   }
 };
 
@@ -344,7 +349,10 @@ function cleanAi(r) {
     times: num(r && r.times, 1, 99),
     host: num(r && r.host, 100, 999),
     want: num(r && r.want, 100, 999),
-    closed: !!(r && r.closed)
+    closed: !!(r && r.closed),
+    notes: Array.isArray(r && r.notes)
+      ? [...new Set(r.notes.map(x => String(x).trim()).filter(x => x && x.length <= 10))].slice(0, 4)
+      : []
   };
 }
 
@@ -356,5 +364,6 @@ function mergeAi(info, r) {
     if (r[k] != null) out[k] = k === "left" ? r[k] : String(r[k]);
   }
   out.closed = info.closed || r.closed;
+  if (r.notes && r.notes.length) out.notes = r.notes;
   return out;
 }

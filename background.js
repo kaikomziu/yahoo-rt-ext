@@ -1,5 +1,5 @@
 // 裏側：定期的に検索して、アイコンに新着数を出す
-importScripts("common.js");
+importScripts("common.js", "ai.js");
 
 chrome.action.setBadgeBackgroundColor({ color: "#e0245e" });
 
@@ -40,9 +40,14 @@ async function checkNew() {
     }
     const tl = await searchRaw(setting.query, setting.results);
     const copied = await loadCopied();
+    // AIで読み取り済みの結果があれば使う（ここでは新しくAIに読ませない）
+    await ai.init(setting.useAi, setting, false).catch(() => {});
+    const enhance = (e, info) => mergeAi(info, ai.get(e));
     // 絞り込みに合う部屋だけ。コピー済みの部屋は数えない
-    const items = filterEntries(tl.entry || [], setting);
-    const n = items.filter(it => it.e.createdAt > lastSeen && !(it.info.room && copied[it.info.room])).length;
+    const items = filterEntries(tl.entry || [], setting, enhance);
+    const fresh = items.filter(it => it.e.createdAt > lastSeen && !(it.info.room && copied[it.info.room]));
+    const n = fresh.length;
+    if (setting.notify) await notifyRooms(fresh);
     const { updateInfo } = await chrome.storage.local.get("updateInfo");
     const idle = updateInfo && updateInfo.hasUpdate ? "↑" : "";
     chrome.action.setBadgeText({ text: n ? (n > 99 ? "99+" : String(n)) : idle });
@@ -50,6 +55,50 @@ async function checkNew() {
     console.warn("新着チェックに失敗", e);
   }
 }
+
+// 新しい部屋を通知する（同じ部屋は一度だけ）
+async function notifyRooms(items) {
+  const { notified = {} } = await chrome.storage.local.get("notified");
+  const now = Math.floor(Date.now() / 1000);
+  for (const k of Object.keys(notified)) if (now - notified[k] > 3 * 60 * 60) delete notified[k];
+  const list = items.filter(it => it.info.room && !notified[it.info.room]);
+  if (!list.length) return;
+  list.forEach(it => { notified[it.info.room] = now; });
+  await chrome.storage.local.set({ notified });
+
+  const line = it => {
+    const i = it.info;
+    return [it.fav ? "★" : "", i.room, i.left ? `あと${i.left}人` : "", i.times ? `${i.times}回` : "", i.want ? `求${i.want}%` : ""].filter(Boolean).join(" ");
+  };
+  const title = list.length === 1 ? `新しい部屋 ${list[0].info.room}` : `新しい部屋が${list.length}件`;
+  const message = list.length === 1
+    ? `${line(list[0])}\n${(list[0].e.displayText || "").replace(/\tSTART\t|\tEND\t/g, "").slice(0, 80)}`
+    : list.slice(0, 4).map(line).join("\n");
+  chrome.notifications.create("rooms-" + Date.now(), {
+    type: "basic",
+    iconUrl: "icons/icon128.png",
+    title,
+    message,
+    priority: 1,
+    silent: false
+  });
+}
+
+// 小窓を別ウィンドウで開く（もう開いていれば前に出す）
+async function openWindow() {
+  const { winId } = await chrome.storage.session.get("winId");
+  if (winId) {
+    try { await chrome.windows.update(winId, { focused: true }); return { ok: true }; } catch { /* 閉じられていた */ }
+  }
+  const w = await chrome.windows.create({ url: chrome.runtime.getURL("popup.html?win=1"), type: "popup", width: 460, height: 760 });
+  await chrome.storage.session.set({ winId: w.id });
+  return { ok: true };
+}
+
+chrome.notifications.onClicked.addListener(id => {
+  chrome.notifications.clear(id);
+  openWindow();
+});
 
 chrome.runtime.onInstalled.addListener(setupAlarm);
 chrome.runtime.onStartup.addListener(setupAlarm);
@@ -95,6 +144,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // 小窓から「更新を確認して」と頼まれた時
   if (msg.type === "checkUpdate") {
     checkUpdate().then(info => sendResponse(info)).catch(err => sendResponse({ error: String(err) }));
+    return true;
+  }
+  if (msg.type === "openWindow") {
+    openWindow().then(sendResponse).catch(err => sendResponse({ ok: false, error: String(err) }));
     return true;
   }
   // AIに問い合わせる

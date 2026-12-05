@@ -17,6 +17,8 @@
     <form id="searchForm">
       <input id="q" type="text" placeholder="キーワード（/ で区切ると全部含む投稿）" autocomplete="off">
       <button type="submit" id="refresh" title="検索・更新">↻</button>
+      <button type="button" id="compose" class="iconBtn" title="募集文を作る">✎</button>
+      <button type="button" id="popout" class="iconBtn" title="別ウィンドウで開く">⧉</button>
     </form>
 
     <button id="filterToggle" type="button">
@@ -45,6 +47,24 @@
         <label class="toggle"><input type="checkbox" id="roomOnly"> ルーム番号ありだけ</label>
         <label class="toggle"><input type="checkbox" id="hideClosed"> 〆を隠す</label>
         <label class="toggle"><input type="checkbox" id="onePerUser"> 同じ人は最新だけ</label>
+      </div>
+      <div class="frow">
+        <label for="autoRefreshSec">自動更新</label>
+        <select id="autoRefreshSec">
+          <option value="10">10秒ごと</option>
+          <option value="15">15秒ごと</option>
+          <option value="30">30秒ごと</option>
+          <option value="60">1分ごと</option>
+          <option value="120">2分ごと</option>
+          <option value="300">5分ごと</option>
+          <option value="0">しない</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="notify"> 新しい部屋を通知</label>
+      </div>
+      <div class="frow" id="peopleRow" hidden>
+        <span id="peopleText" class="hint"></span>
+        <button id="clearHidden" type="button" class="link">隠した人を戻す</button>
+        <button id="clearFav" type="button" class="link">お気に入りを解除</button>
       </div>
       <div class="frow ai">
         <label class="toggle"><input type="checkbox" id="useAi"> AIで読み取る</label>
@@ -84,6 +104,29 @@
   <div id="status">読み込み中…</div>
   <main id="list"></main>
   <div id="toast"></div>
+
+  <!-- 募集文を作る -->
+  <div id="composer" hidden>
+    <div class="sheet">
+      <div class="sheetHead"><b>募集文を作る</b><button id="composeClose" type="button" class="link">閉じる</button></div>
+      <div class="grid">
+        <label>曲・種類<input id="cSong" type="text" placeholder="ロスエン"></label>
+        <label>ルーム番号<input id="cRoom" type="text" inputmode="numeric" maxlength="5" placeholder="12345"></label>
+        <label>回数<input id="cTimes" type="text" placeholder="5回 / 周回"></label>
+        <label>あと何人<select id="cLeft"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></label>
+        <label>主の倍率<input id="cHost" type="number" min="0" max="999" placeholder="230"></label>
+        <label>求める倍率<input id="cWant" type="number" min="0" max="999" placeholder="200"></label>
+      </div>
+      <label class="wide">条件など<input id="cNote" type="text" placeholder="途中抜け❌ 集まるまで待てる方"></label>
+      <label class="wide">タグ<input id="cTags" type="text"></label>
+      <textarea id="cText" rows="4"></textarea>
+      <div class="sheetFoot">
+        <span id="cCount" class="hint"></span>
+        <button id="cCopy" type="button">コピー</button>
+        <button id="cPost" type="button" class="dark">Xで投稿</button>
+      </div>
+    </div>
+  </div>
   <script src="common.js"></script>
   <script src="ai.js"></script>
   <script src="popup.js"></script>

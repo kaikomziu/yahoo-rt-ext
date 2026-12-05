@@ -15,6 +15,10 @@ let highlightAfter = 0; // 今の一覧で「新着」にする基準
 let lastEntries = [];
 let lastUpdated = 0;
 let loadingId = 0;      // タブを素早く切り替えた時に古い結果で上書きしないため
+let history = new Map(); // ルーム番号 → 「あと◯人」の移り変わり
+let refreshTimer = 0;
+const IS_WIN = new URLSearchParams(location.search).has("win"); // 別ウィンドウで開いているか
+const withAi = (e, info) => mergeAi(info, ai.get(e));
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -215,11 +219,12 @@ async function copyRoom(card, room) {
   }
 }
 
-function renderCard({ e, info, dup }) {
+function renderCard({ e, info, dup, fav }) {
   const now = Math.floor(Date.now() / 1000);
   const age = now - e.createdAt;
   const joined = info.room && copied[info.room];
   const card = el("div", "card");
+  if (fav) card.classList.add("fav");
   if (joined) card.classList.add("joined");
   else if (e.createdAt > highlightAfter) card.classList.add("new");
   else if (age > 30 * 60) card.classList.add("old"); // 30分以上前は薄く
@@ -248,11 +253,27 @@ function renderCard({ e, info, dup }) {
   if (info.host) tags.push(`主 ${info.host}%`);
   if (info.want) tags.push(`求 ${info.want}%`);
   if (info.closed) tags.push("〆");
-  if (tags.length || info.ai) {
+  const notes = info.notes || [];
+  if (tags.length || notes.length || info.ai) {
     const box = el("div", "tags");
-    if (info.ai) { const a = el("span", "tag ai", "AI"); a.title = "ローカルAIで読み取りました"; box.appendChild(a); }
+    if (info.ai) { const a = el("span", "tag ai", "AI"); a.title = "AIで読み取りました"; box.appendChild(a); }
     tags.forEach(t => box.appendChild(el("span", "tag", t)));
+    notes.forEach(t => box.appendChild(el("span", "tag note", t)));
     card.appendChild(box);
+  }
+
+  // 「あと◯人」の移り変わり（例 @4 → @2 → @1）
+  const hist = info.room && history.get(info.room);
+  if (hist && hist.length > 1) {
+    const line = el("div", "history");
+    const last = hist.slice(-5);
+    line.append(document.createTextNode("人数 "));
+    last.forEach((h, i) => {
+      if (i) line.append(document.createTextNode(" → "));
+      line.append(i === last.length - 1 ? el("b", null, `@${h.left}`) : document.createTextNode(`@${h.left}`));
+    });
+    line.title = last.map(h => `${new Date(h.t * 1000).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })} あと${h.left}人`).join("\n");
+    card.appendChild(line);
   }
 
   const text = el("div", "text");
@@ -269,8 +290,16 @@ function renderCard({ e, info, dup }) {
   // 下段：投稿者・Xで開く
   const foot = el("div", "foot");
   const av = el("img", "avatar"); av.src = e.profileImage || ""; av.alt = "";
+  if (fav) foot.appendChild(el("span", "favMark", "★"));
   foot.append(av, el("span", "who", `${e.name} @${e.screenName}`));
   if (dup > 1) foot.appendChild(el("span", "dup", `（ほか${dup - 1}件）`));
+  const star = el("button", "footBtn" + (fav ? " on" : ""), fav ? "★" : "☆");
+  star.title = fav ? "お気に入りから外す" : "お気に入りの主にする（上に表示）";
+  star.addEventListener("click", () => toggleFav(e.screenName));
+  const hide = el("button", "footBtn", "🚫");
+  hide.title = "この人の投稿を隠す";
+  hide.addEventListener("click", () => hideUser(e.screenName));
+  foot.append(star, hide);
   const open = el("button", "open", "Xで開く");
   open.addEventListener("click", () => chrome.tabs.create({ url: `https://x.com/${e.screenName}/status/${e.id}` }));
   foot.appendChild(open);
@@ -281,7 +310,8 @@ function renderCard({ e, info, dup }) {
 
 function render() {
   if (!setting.query) return;
-  const items = filterEntries(lastEntries, setting, (e, info) => mergeAi(info, ai.get(e)));
+  history = roomHistory(lastEntries, withAi);
+  const items = filterEntries(lastEntries, setting, withAi);
   if (!items.length) {
     $list.replaceChildren(el("div", "empty", lastEntries.length ? "条件に合う部屋がありません" : "見つかりませんでした"));
   } else {
@@ -360,6 +390,132 @@ $("reset").addEventListener("click", async () => {
   renderTabs();
   toast("タブを setting.json の検索語に戻しました");
   await openQuery();
+});
+
+// ---------- 隠す・お気に入り ----------
+
+async function toggleFav(name) {
+  const list = new Set(setting.favUsers || []);
+  if (list.has(name)) { list.delete(name); toast(`@${name} をお気に入りから外しました`); }
+  else { list.add(name); toast(`@${name} をお気に入りにしました`); }
+  setting.favUsers = [...list];
+  await saveOverride({ favUsers: setting.favUsers });
+  renderPeople();
+  render();
+}
+
+async function hideUser(name) {
+  setting.hiddenUsers = [...new Set([...(setting.hiddenUsers || []), name])];
+  setting.favUsers = (setting.favUsers || []).filter(x => x !== name);
+  await saveOverride({ hiddenUsers: setting.hiddenUsers, favUsers: setting.favUsers });
+  toast(`@${name} の投稿を隠しました（絞り込みから戻せます）`);
+  renderPeople();
+  render();
+}
+
+function renderPeople() {
+  const h = (setting.hiddenUsers || []).length, f = (setting.favUsers || []).length;
+  $("peopleRow").hidden = !h && !f;
+  const parts = [];
+  if (f) parts.push(`お気に入り${f}人`);
+  if (h) parts.push(`隠した人${h}人`);
+  $("peopleText").textContent = parts.join("・");
+  $("clearHidden").hidden = !h;
+  $("clearFav").hidden = !f;
+}
+
+$("clearHidden").addEventListener("click", async () => {
+  setting.hiddenUsers = [];
+  await saveOverride({ hiddenUsers: [] });
+  renderPeople(); render();
+  toast("隠した人を戻しました");
+});
+$("clearFav").addEventListener("click", async () => {
+  setting.favUsers = [];
+  await saveOverride({ favUsers: [] });
+  renderPeople(); render();
+  toast("お気に入りを解除しました");
+});
+
+// ---------- 自動更新・通知 ----------
+
+function startTimer() {
+  clearInterval(refreshTimer);
+  const sec = Number(setting.autoRefreshSec);
+  if (sec > 0) refreshTimer = setInterval(refresh, Math.max(sec, 10) * 1000);
+}
+
+$("autoRefreshSec").addEventListener("change", async () => {
+  setting.autoRefreshSec = Number($("autoRefreshSec").value);
+  await saveOverride({ autoRefreshSec: setting.autoRefreshSec });
+  startTimer();
+  toast(setting.autoRefreshSec ? "自動更新の間隔を変えました" : "自動更新を止めました");
+});
+
+$("notify").addEventListener("change", async () => {
+  setting.notify = $("notify").checked;
+  await saveOverride({ notify: setting.notify });
+});
+
+// ---------- 別ウィンドウ ----------
+
+$("popout").addEventListener("click", async () => {
+  if (IS_WIN) return;
+  const r = await chrome.runtime.sendMessage({ type: "openWindow" }).catch(() => null);
+  if (r && r.ok) window.close();
+});
+
+// ---------- 募集文を作る ----------
+
+const C_FIELDS = ["cSong", "cRoom", "cTimes", "cLeft", "cHost", "cWant", "cNote", "cTags"];
+const C_TAGS = "#プロセカ募集 #プロセカ協力";
+
+function composeText() {
+  const v = id => $(id).value.trim();
+  const head = [v("cSong"), v("cTimes") && (/^\d+$/.test(v("cTimes")) ? `${v("cTimes")}回` : v("cTimes")), `@${v("cLeft")}`].filter(Boolean).join(" ");
+  const lines = [head];
+  if (v("cRoom")) lines.push(`🔑${toHalf(v("cRoom"))}`);
+  const rate = [v("cHost") && `主:${v("cHost")}%`, v("cWant") && `求:${v("cWant")}%↑`].filter(Boolean).join(" ");
+  if (rate) lines.push(rate);
+  if (v("cNote")) lines.push(v("cNote"));
+  lines.push("", v("cTags") || C_TAGS);
+  return lines.join("\n");
+}
+
+function updateCompose() {
+  $("cText").value = composeText();
+  $("cCount").textContent = `${$("cText").value.length}文字`;
+}
+
+async function saveCompose() {
+  const data = {};
+  C_FIELDS.forEach(id => { data[id] = $(id).value; });
+  await chrome.storage.local.set({ composeData: data });
+}
+
+$("compose").addEventListener("click", async () => {
+  const { composeData } = await chrome.storage.local.get("composeData");
+  if (composeData) C_FIELDS.forEach(id => { if (composeData[id] != null) $(id).value = composeData[id]; });
+  else {
+    // 初めては今の検索語から曲名を入れる
+    $("cSong").value = splitQuery(setting.query || "").filter(w => !/募集|協力/.test(w)).join(" ");
+    $("cTags").value = C_TAGS;
+    if (Number(setting.myRate) > 0) $("cHost").value = setting.myRate;
+  }
+  updateCompose();
+  $("composer").hidden = false;
+  $("cRoom").focus();
+});
+$("composeClose").addEventListener("click", () => { $("composer").hidden = true; });
+$("composer").addEventListener("click", ev => { if (ev.target.id === "composer") $("composer").hidden = true; });
+C_FIELDS.forEach(id => $(id).addEventListener("input", () => { updateCompose(); saveCompose(); }));
+$("cText").addEventListener("input", () => { $("cCount").textContent = `${$("cText").value.length}文字`; });
+$("cCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("cText").value); toast("募集文をコピーしました"); }
+  catch { toast("コピーできませんでした"); }
+});
+$("cPost").addEventListener("click", () => {
+  chrome.tabs.create({ url: "https://x.com/intent/post?text=" + encodeURIComponent($("cText").value) });
 });
 
 // ---------- ローカルAI ----------
@@ -518,13 +674,17 @@ async function initUpdate() {
   $q.value = setting.query;
   renderTabs();
   fillFilterInputs();
+  $("autoRefreshSec").value = String(Number(setting.autoRefreshSec) || 0);
+  if (!$("autoRefreshSec").value) $("autoRefreshSec").value = "30";
+  $("notify").checked = !!setting.notify;
+  renderPeople();
+  if (IS_WIN) { document.body.classList.add("win"); $("popout").hidden = true; document.title = "リアルタイム検索ウォッチャー"; }
   initUpdate();
   fillAiInputs();
   await ai.init(setting.useAi, setting);
   renderAiState();
   await openQuery();
-  const sec = Number(setting.autoRefreshSec);
-  if (sec > 0) setInterval(refresh, Math.max(sec, 10) * 1000);
+  startTimer();
   // 経過時間の表示を進める
   setInterval(() => { if (lastEntries.length) render(); }, 15000);
 })();

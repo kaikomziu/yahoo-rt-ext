@@ -18,7 +18,10 @@ const DEFAULT_SETTING = {
   aiEngine: "auto", // auto / ollama / openai / chrome
   aiUrl: "",        // OpenAI互換の接続先（例 http://127.0.0.1:1234/v1）
   aiModel: "",
-  aiKey: ""
+  aiKey: "",
+  notify: true,     // 条件に合う新しい部屋が出たら通知する
+  hiddenUsers: [],  // 隠した人（screenName）
+  favUsers: []      // お気に入りの主（screenName）
 };
 
 // 更新の確認先（GitHub の Releases）
@@ -151,7 +154,31 @@ function parsePost(e) {
   // 〆・締め切り
   const closed = /〆|締め|募集終了|埋まりました|しめました|満員/.test(t);
 
-  return { room, left, times, host, want, closed };
+  // 条件のタグ（AIを使わないときの簡単な読み取り）
+  const notes = [];
+  if (/途中抜け\s*(?:❌|×|✖|✕|NG|ng|禁止|なし|無し)/.test(t)) notes.push("途中抜けNG");
+  else if (/途中抜け\s*(?:○|⭕|〇|OK|ok|おk|可|あり)/.test(t)) notes.push("途中抜けOK");
+  if (/SF\s*(?:気にしません|気にしない|自由|ゆる|なし|ないです|無し)/i.test(t)) notes.push("SFゆる");
+  if (/集まるまで待て/.test(t)) notes.push("待てる方");
+
+  return { room, left, times, host, want, closed, notes };
+}
+
+// ルーム番号ごとの「あと◯人」の移り変わり（古い順）。表示用
+function roomHistory(entries, enhance) {
+  const map = new Map();
+  for (const e of entries) {
+    const info = enhance ? enhance(e, parsePost(e)) : parsePost(e);
+    if (!info.room || !info.left) continue;
+    if (!map.has(info.room)) map.set(info.room, []);
+    map.get(info.room).push({ t: e.createdAt, left: info.left });
+  }
+  for (const [room, list] of map) {
+    list.sort((a, b) => a.t - b.t);
+    // 同じ人数が続くところはまとめる
+    map.set(room, list.filter((x, i) => i === 0 || x.left !== list[i - 1].left));
+  }
+  return map;
 }
 
 // 絞り込みの条件に合うか（わからない項目は基本的に通す）
@@ -175,9 +202,12 @@ function filterEntries(entries, st, enhance) {
   const out = [];
   const byKey = new Map();
   let filtered = 0;
+  const hidden = new Set(st.hiddenUsers || []);
+  const fav = new Set(st.favUsers || []);
   for (const e of entries) {
+    if (hidden.has(e.screenName)) continue;
     const info = enhance ? enhance(e, parsePost(e)) : parsePost(e);
-    const item = { e, info, dup: 1 };
+    const item = { e, info, dup: 1, fav: fav.has(e.screenName) };
     if (st.onePerUser) {
       // 新しい順なので最初が最新。最新が〆なら、その人の前の募集もまとめて消える
       const key = e.screenName;
@@ -188,8 +218,10 @@ function filterEntries(entries, st, enhance) {
     if (!matchFilter(info, st)) { filtered++; continue; }
     out.push(item);
   }
-  out.filtered = filtered;
-  return out;
+  // お気に入りの主の部屋を上に（それぞれの中は新しい順のまま）
+  const sorted = [...out.filter(it => it.fav), ...out.filter(it => !it.fav)];
+  sorted.filtered = filtered;
+  return sorted;
 }
 
 // 絞り込みが何個効いているか
