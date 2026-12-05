@@ -20,6 +20,8 @@ const DEFAULT_SETTING = {
   aiModel: "",
   aiKey: "",
   notify: true,     // 条件に合う新しい部屋が出たら通知する
+  oldMin: 30,       // これより前の投稿は薄く表示する（分、0 で薄くしない）
+  copiedKeepHours: 3, // コピーした部屋を薄くしておく時間
   hiddenUsers: [],  // 隠した人（screenName）
   favUsers: []      // お気に入りの主（screenName）
 };
@@ -89,11 +91,22 @@ async function loadSetting() {
   return { ...DEFAULT_SETTING, ...file, ...overrides, tabs, activeTab, baseTabs, query: tabs[activeTab] };
 }
 
+// 小窓で変えた設定（overrides）に書き足す。続けて呼ばれても取りこぼさないよう順番に保存する
+let overrideQueue = Promise.resolve();
+function patchOverrides(patch) {
+  overrideQueue = overrideQueue.then(async () => {
+    const { overrides = {} } = await chrome.storage.local.get("overrides");
+    await chrome.storage.local.set({ overrides: { ...overrides, ...patch } });
+  }).catch(e => console.warn("設定の保存に失敗", e));
+  return overrideQueue;
+}
+
 // コピーした部屋（古いものは消す）
-async function loadCopied() {
+async function loadCopied(hours) {
   const { copied = {} } = await chrome.storage.local.get("copied");
   const now = Math.floor(Date.now() / 1000);
-  for (const k of Object.keys(copied)) if (now - copied[k] > COPIED_KEEP_SEC) delete copied[k];
+  const keep = Number(hours) > 0 ? Number(hours) * 3600 : COPIED_KEEP_SEC;
+  for (const k of Object.keys(copied)) if (now - copied[k] > keep) delete copied[k];
   return copied;
 }
 

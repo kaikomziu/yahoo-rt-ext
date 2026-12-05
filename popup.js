@@ -53,8 +53,7 @@ function renderText(box, text) {
 // ---------- 保存まわり ----------
 
 async function saveOverride(patch) {
-  const { overrides = {} } = await chrome.storage.local.get("overrides");
-  await chrome.storage.local.set({ overrides: { ...overrides, ...patch } });
+  await patchOverrides(patch);
 }
 
 async function saveTabs() {
@@ -188,7 +187,7 @@ async function refresh() {
     lastEntries = tl.entry || [];
     lastUpdated = Date.now();
     highlightAfter = lastSeen;
-    copied = await loadCopied();
+    copied = await loadCopied(setting.copiedKeepHours);
     render();
     requestAi();
     // 見た所までを記録して、アイコンの新着数を消す
@@ -227,7 +226,7 @@ function renderCard({ e, info, dup, fav }) {
   if (fav) card.classList.add("fav");
   if (joined) card.classList.add("joined");
   else if (e.createdAt > highlightAfter) card.classList.add("new");
-  else if (age > 30 * 60) card.classList.add("old"); // 30分以上前は薄く
+  else if (Number(setting.oldMin) > 0 && age > Number(setting.oldMin) * 60) card.classList.add("old"); // 古い投稿は薄く
 
   // 1行目：ルーム番号・残り人数・時間
   const top = el("div", "top");
@@ -400,7 +399,6 @@ async function toggleFav(name) {
   else { list.add(name); toast(`@${name} をお気に入りにしました`); }
   setting.favUsers = [...list];
   await saveOverride({ favUsers: setting.favUsers });
-  renderPeople();
   render();
 }
 
@@ -408,54 +406,17 @@ async function hideUser(name) {
   setting.hiddenUsers = [...new Set([...(setting.hiddenUsers || []), name])];
   setting.favUsers = (setting.favUsers || []).filter(x => x !== name);
   await saveOverride({ hiddenUsers: setting.hiddenUsers, favUsers: setting.favUsers });
-  toast(`@${name} の投稿を隠しました（絞り込みから戻せます）`);
-  renderPeople();
+  toast(`@${name} の投稿を隠しました（設定から戻せます）`);
   render();
 }
 
-function renderPeople() {
-  const h = (setting.hiddenUsers || []).length, f = (setting.favUsers || []).length;
-  $("peopleRow").hidden = !h && !f;
-  const parts = [];
-  if (f) parts.push(`お気に入り${f}人`);
-  if (h) parts.push(`隠した人${h}人`);
-  $("peopleText").textContent = parts.join("・");
-  $("clearHidden").hidden = !h;
-  $("clearFav").hidden = !f;
-}
-
-$("clearHidden").addEventListener("click", async () => {
-  setting.hiddenUsers = [];
-  await saveOverride({ hiddenUsers: [] });
-  renderPeople(); render();
-  toast("隠した人を戻しました");
-});
-$("clearFav").addEventListener("click", async () => {
-  setting.favUsers = [];
-  await saveOverride({ favUsers: [] });
-  renderPeople(); render();
-  toast("お気に入りを解除しました");
-});
-
-// ---------- 自動更新・通知 ----------
+// ---------- 自動更新 ----------
 
 function startTimer() {
   clearInterval(refreshTimer);
   const sec = Number(setting.autoRefreshSec);
   if (sec > 0) refreshTimer = setInterval(refresh, Math.max(sec, 10) * 1000);
 }
-
-$("autoRefreshSec").addEventListener("change", async () => {
-  setting.autoRefreshSec = Number($("autoRefreshSec").value);
-  await saveOverride({ autoRefreshSec: setting.autoRefreshSec });
-  startTimer();
-  toast(setting.autoRefreshSec ? "自動更新の間隔を変えました" : "自動更新を止めました");
-});
-
-$("notify").addEventListener("change", async () => {
-  setting.notify = $("notify").checked;
-  await saveOverride({ notify: setting.notify });
-});
 
 // ---------- 別ウィンドウ ----------
 
@@ -464,6 +425,35 @@ $("popout").addEventListener("click", async () => {
   const r = await chrome.runtime.sendMessage({ type: "openWindow" }).catch(() => null);
   if (r && r.ok) window.close();
 });
+
+// ---------- 設定 ----------
+
+$("openSettings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+// 設定ページなどで変わった内容をすぐ反映する
+let applying = null;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !(changes.overrides || changes.tabs || changes.baseTabs)) return;
+  clearTimeout(applying);
+  applying = setTimeout(applySettingChange, 150);
+});
+
+async function applySettingChange() {
+  const prev = setting;
+  setting = await loadSetting();
+  const aiKeys = ["useAi", "aiEngine", "aiUrl", "aiModel", "aiKey", "ollamaUrl", "ollamaModel"];
+  if (aiKeys.some(k => prev[k] !== setting[k])) reconnectAi();
+  if (prev.autoRefreshSec !== setting.autoRefreshSec) startTimer();
+  fillFilterInputs();
+  const tabsChanged = JSON.stringify(prev.tabs) !== JSON.stringify(setting.tabs);
+  if (tabsChanged) {
+    renderTabs();
+    if (prev.query !== setting.query) { $q.value = setting.query; lastEntries = []; await openQuery(); return; }
+  }
+  if (prev.results !== setting.results) { refresh(); return; }
+  copied = await loadCopied(setting.copiedKeepHours);
+  render();
+}
 
 // ---------- 使い方 ----------
 // （チュートリアルの中身は tutorial.js）
@@ -526,7 +516,7 @@ $("cPost").addEventListener("click", () => {
 // ---------- ローカルAI ----------
 
 const AI_STATE_TEXT = {
-  unavailable: "AIが見つかりません。Ollama（ollama.com）か LM Studio などを入れて起動するか、「OpenAI互換」でクラウドのAIを設定してください",
+  unavailable: "AIが見つかりません（設定の「AIで読み取る」を見てください）",
   downloadable: "初回はAIモデルのダウンロード（数GB）が必要です",
   downloading: "AIモデルをダウンロード中…",
   available: "",
@@ -535,37 +525,29 @@ const AI_STATE_TEXT = {
 };
 
 function renderAiState() {
-  $("useAi").checked = ai.enabled;
-  $("aiEngine").value = ai.mode;
-  $("aiEngine").hidden = !ai.enabled;
-  $("aiCustom").hidden = !(ai.enabled && ai.mode === "openai");
-  let text = ai.enabled ? AI_STATE_TEXT[ai.state] || "" : "";
-  if (ai.enabled && ai.state === "unavailable" && ai.error) text = ai.error;
-  if (ai.enabled && ai.state === "downloading" && ai.progress) text = `AIモデルをダウンロード中… ${Math.floor(ai.progress * 100)}%`;
-  if (ai.enabled && ai.state === "error" && ai.error) text = `AIが動きませんでした: ${ai.error}`;
-  if (ai.enabled && ai.state === "available") {
+  $("aiBar").hidden = !ai.enabled;
+  if (!ai.enabled) return;
+  let text = AI_STATE_TEXT[ai.state] || "";
+  if (ai.state === "unavailable" && ai.error) text = ai.error;
+  if (ai.state === "downloading" && ai.progress) text = `AIモデルをダウンロード中… ${Math.floor(ai.progress * 100)}%`;
+  if (ai.state === "error" && ai.error) text = `AIが動きませんでした: ${ai.error}`;
+  if (ai.state === "available") {
     const who = ai.engine === "chrome" ? "Chrome内蔵AI" : `${ai.label}（${ai.model}）`;
-    text = ai.queue.length ? `${who}で読み取り中…（残り${ai.queue.length}件）` : `${who}を使用中。AIが読み取った投稿には「AI」と出ます`;
+    text = ai.queue.length ? `AI：${who}で読み取り中…（残り${ai.queue.length}件）` : `AI：${who}`;
   }
   $("aiState").textContent = text;
   // 他で始まったダウンロードの続きも、ボタンを押さないと再開できない
   const needClick = ai.state === "downloadable" || ai.state === "unavailable" || ai.state === "error" || (ai.state === "downloading" && !ai.progress);
-  $("aiPrepare").hidden = !(ai.enabled && needClick && ai.mode !== "openai");
+  $("aiPrepare").hidden = !needClick;
   $("aiPrepare").textContent = ai.state === "downloadable" || ai.state === "downloading" ? "AIを準備する" : "もう一度探す";
 }
 
-function fillAiInputs() {
-  $("aiUrl").value = setting.aiUrl || "";
-  $("aiModel").value = setting.aiModel || "";
-  $("aiKey").value = setting.aiKey || "";
-}
-
-// 種類や接続先を変えたら探し直す
+// 設定が変わったらAIを探し直す
 async function reconnectAi() {
+  ai.enabled = !!setting.useAi;
   ai.configure(setting);
   ai.queue = [];
-  $("aiState").textContent = "AIを探しています…";
-  await ai.checkState();
+  if (ai.enabled) { $("aiState").textContent = "AIを探しています…"; await ai.checkState(); }
   render();
   await startAi();
 }
@@ -585,36 +567,6 @@ async function startAi() {
   renderAiState();
   if (ai.state === "available") requestAi();
 }
-
-$("useAi").addEventListener("change", async () => {
-  ai.enabled = $("useAi").checked;
-  await saveOverride({ useAi: ai.enabled });
-  if (ai.enabled) await ai.checkState();
-  render();
-  await startAi();
-});
-
-$("aiEngine").addEventListener("change", async () => {
-  setting.aiEngine = $("aiEngine").value;
-  await saveOverride({ aiEngine: setting.aiEngine });
-  await reconnectAi();
-});
-
-$("aiConnect").addEventListener("click", async () => {
-  const url = $("aiUrl").value.trim().replace(/\/+$/, "");
-  if (!/^https?:\/\//.test(url)) { toast("URLは http:// か https:// で始めてください"); return; }
-  // PCの外のサービスは、そのサイトへのアクセス許可が要る（クリック直後にしか聞けない）
-  const local = /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
-  if (!local) {
-    const origin = new URL(url).origin + "/*";
-    const ok = await chrome.permissions.request({ origins: [origin] }).catch(() => false);
-    if (!ok) { toast("アクセスが許可されませんでした"); return; }
-  }
-  Object.assign(setting, { aiUrl: url, aiModel: $("aiModel").value.trim(), aiKey: $("aiKey").value.trim() });
-  await saveOverride({ aiUrl: setting.aiUrl, aiModel: setting.aiModel, aiKey: setting.aiKey });
-  await reconnectAi();
-  if (ai.state === "available") toast(`${ai.label} につながりました`);
-});
 
 // モデルのダウンロードはボタンを押したとき（クリックの直後）にしか始められない
 $("aiPrepare").addEventListener("click", async () => {
@@ -679,13 +631,8 @@ async function initUpdate() {
   $q.value = setting.query;
   renderTabs();
   fillFilterInputs();
-  $("autoRefreshSec").value = String(Number(setting.autoRefreshSec) || 0);
-  if (!$("autoRefreshSec").value) $("autoRefreshSec").value = "30";
-  $("notify").checked = !!setting.notify;
-  renderPeople();
   if (IS_WIN) { document.body.classList.add("win"); $("popout").hidden = true; document.title = "リアルタイム検索ウォッチャー"; }
   initUpdate();
-  fillAiInputs();
   await ai.init(setting.useAi, setting);
   renderAiState();
   await openQuery();

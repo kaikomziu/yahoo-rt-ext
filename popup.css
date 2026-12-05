@@ -294,3 +294,8 @@ body.win { width: 100vw; height: 100vh; }
 .tutFoot .link:first-child { margin-right: auto; }
 .tutBtn { height: 28px; padding: 0 14px; border: 1px solid #d5d5d8; border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
 .tutBtn.dark { background: #111; color: #fff; border-color: #111; }
+
+/* AIの状態（小窓の上） */
+#aiBar { display: flex; align-items: center; gap: 6px; padding: 0 12px 4px; font-size: 11px; color: #4450c8; }
+#aiBar[hidden] { display: none; }
+#aiBar #aiState { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

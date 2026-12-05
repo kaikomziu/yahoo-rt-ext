@@ -39,7 +39,7 @@ async function checkNew() {
       return;
     }
     const tl = await searchRaw(setting.query, setting.results);
-    const copied = await loadCopied();
+    const copied = await loadCopied(setting.copiedKeepHours);
     // AIで読み取り済みの結果があれば使う（ここでは新しくAIに読ませない）
     await ai.init(setting.useAi, setting, false).catch(() => {});
     const enhance = (e, info) => mergeAi(info, ai.get(e));
@@ -95,8 +95,17 @@ async function openWindow() {
   return { ok: true };
 }
 
+// 設定ページで確認の間隔が変わったら、アラームを作り直す
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.overrides) return;
+  const a = changes.overrides.oldValue || {}, b = changes.overrides.newValue || {};
+  if (a.badgeCheckMin !== b.badgeCheckMin) setupAlarm();
+  if (b.badgeCheckMin === 0) chrome.action.setBadgeText({ text: "" });
+});
+
 chrome.notifications.onClicked.addListener(id => {
   chrome.notifications.clear(id);
+  if (id.startsWith("test-")) return;
   openWindow();
 });
 
@@ -148,6 +157,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // 小窓から「更新を確認して」と頼まれた時
   if (msg.type === "checkUpdate") {
     checkUpdate().then(info => sendResponse(info)).catch(err => sendResponse({ error: String(err) }));
+    return true;
+  }
+  if (msg.type === "testNotify") {
+    chrome.notifications.create("test-" + Date.now(), {
+      type: "basic", iconUrl: "icons/icon128.png",
+      title: "新しい部屋 12345（テスト）", message: "あと1人 5回 求220%\nこれはテスト通知です", priority: 1, silent: false
+    }).then(() => sendResponse({ ok: true })).catch(err => sendResponse({ error: String(err) }));
     return true;
   }
   if (msg.type === "openWindow") {

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>設定 - リアルタイム検索ウォッチャー</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon48.png" alt="" width="36" height="36">
+    <h1>設定</h1>
+    <span class="saved" id="saved">保存しました</span>
+  </header>
+
+  <nav class="side">
+    <a href="#s-search">検索</a>
+    <a href="#s-view">表示</a>
+    <a href="#s-notify">更新と通知</a>
+    <a href="#s-ai">AIで読み取る</a>
+    <a href="#s-people">お気に入り・隠した人</a>
+    <a href="#s-data">データ</a>
+    <a href="#s-about">この拡張について</a>
+  </nav>
+
+  <main>
+    <section id="s-search">
+      <h2>検索</h2>
+      <div class="item col">
+        <div class="label">検索語のタブ<small>「/」で区切ると、全部の言葉を含む投稿だけを探します（8個まで）</small></div>
+        <div id="tabList"></div>
+        <div class="row">
+          <button id="addTab" type="button" class="btn">＋ タブを足す</button>
+          <button id="resetTabs" type="button" class="link">setting.json の検索語に戻す</button>
+        </div>
+      </div>
+      <div class="item">
+        <label class="label" for="results">1回に取る件数<small>多いほど古い投稿まで見られます</small></label>
+        <select id="results" data-key="results" data-type="num">
+          <option value="10">10件</option><option value="20">20件</option><option value="30">30件</option><option value="40">40件</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="s-view">
+      <h2>表示</h2>
+      <div class="item">
+        <label class="label" for="hideClosed">〆の投稿を隠す</label>
+        <input type="checkbox" class="sw" id="hideClosed" data-key="hideClosed" data-type="check">
+      </div>
+      <div class="item">
+        <label class="label" for="onePerUser">同じ人の投稿は最新だけ<small>最新が〆なら、その人の募集はまとめて隠れます</small></label>
+        <input type="checkbox" class="sw" id="onePerUser" data-key="onePerUser" data-type="check">
+      </div>
+      <div class="item">
+        <label class="label" for="oldMin">古い投稿を薄くする</label>
+        <select id="oldMin" data-key="oldMin" data-type="num">
+          <option value="10">10分より前</option><option value="30">30分より前</option><option value="60">1時間より前</option><option value="180">3時間より前</option><option value="0">薄くしない</option>
+        </select>
+      </div>
+      <div class="item">
+        <label class="label" for="copiedKeepHours">コピーした部屋を薄くしておく時間<small>この間は通知や新着の数にも数えません</small></label>
+        <select id="copiedKeepHours" data-key="copiedKeepHours" data-type="num">
+          <option value="1">1時間</option><option value="3">3時間</option><option value="6">6時間</option><option value="12">12時間</option><option value="24">24時間</option>
+        </select>
+      </div>
+    </section>
+
+    <section id="s-notify">
+      <h2>更新と通知</h2>
+      <div class="item">
+        <label class="label" for="autoRefreshSec">小窓を開いているときの自動更新</label>
+        <select id="autoRefreshSec" data-key="autoRefreshSec" data-type="num">
+          <option value="10">10秒ごと</option><option value="15">15秒ごと</option><option value="30">30秒ごと</option><option value="60">1分ごと</option><option value="120">2分ごと</option><option value="300">5分ごと</option><option value="0">しない</option>
+        </select>
+      </div>
+      <div class="item">
+        <label class="label" for="badgeCheckMin">閉じているときの確認<small>新しい募集の数をアイコンに出します（今選んでいるタブの検索語）</small></label>
+        <select id="badgeCheckMin" data-key="badgeCheckMin" data-type="num">
+          <option value="1">1分ごと</option><option value="2">2分ごと</option><option value="5">5分ごと</option><option value="10">10分ごと</option><option value="0">確認しない</option>
+        </select>
+      </div>
+      <div class="item">
+        <label class="label" for="notify">新しい部屋を通知<small>条件に合う新しい部屋が出たら、画面の端に通知します。同じ部屋は一度だけ</small></label>
+        <input type="checkbox" class="sw" id="notify" data-key="notify" data-type="check">
+      </div>
+      <div class="item">
+        <div class="label">通知のテスト<small>出ないときは Windows の「設定 → システム → 通知」でブラウザの通知を確かめてください</small></div>
+        <button id="testNotify" type="button" class="btn">テスト通知を出す</button>
+      </div>
+    </section>
+
+    <section id="s-ai">
+      <h2>AIで読み取る</h2>
+      <p class="desc">PCのAIなどで、倍率・人数・条件をより正しく読み取ります（精度はそこそこ、1件数秒）。なくても使えます。</p>
+      <div class="item">
+        <label class="label" for="useAi">AIで読み取る</label>
+        <input type="checkbox" class="sw" id="useAi" data-key="useAi" data-type="check">
+      </div>
+      <div class="item">
+        <label class="label" for="aiEngine">使うAI</label>
+        <select id="aiEngine" data-key="aiEngine" data-type="val">
+          <option value="auto">自動で探す（おすすめ）</option>
+          <option value="ollama">Ollama</option>
+          <option value="openai">OpenAI互換（LM Studio・クラウドなど）</option>
+          <option value="chrome">Chrome内蔵AI</option>
+        </select>
+      </div>
+      <div class="sub" data-show="auto">
+        <p class="hint">Ollama → LM Studio・Jan・llama.cpp・KoboldCpp → Chrome内蔵AI の順に、PCで動いているものを探して使います。</p>
+      </div>
+      <div class="sub" data-show="ollama auto">
+        <div class="item">
+          <label class="label" for="ollamaUrl">Ollama の場所</label>
+          <input id="ollamaUrl" type="text" data-key="ollamaUrl" data-type="text" placeholder="http://127.0.0.1:11434">
+        </div>
+        <div class="item">
+          <label class="label" for="ollamaModel">Ollama のモデル<small>空なら入っているものから自動で選びます</small></label>
+          <input id="ollamaModel" type="text" data-key="ollamaModel" data-type="text" placeholder="qwen3:8b" list="ollamaModels">
+          <datalist id="ollamaModels"></datalist>
+        </div>
+      </div>
+      <div class="sub" data-show="openai">
+        <div class="item">
+          <label class="label" for="aiUrl">接続先URL</label>
+          <input id="aiUrl" type="text" data-key="aiUrl" data-type="text" list="aiUrls" placeholder="http://127.0.0.1:1234/v1">
+          <datalist id="aiUrls">
+            <option value="http://127.0.0.1:1234/v1">LM Studio</option>
+            <option value="http://127.0.0.1:1337/v1">Jan</option>
+            <option value="http://127.0.0.1:8080/v1">llama.cpp</option>
+            <option value="http://127.0.0.1:5001/v1">KoboldCpp</option>
+            <option value="http://127.0.0.1:11434/v1">Ollama（OpenAI互換）</option>
+            <option value="https://api.openai.com/v1">OpenAI</option>
+            <option value="https://generativelanguage.googleapis.com/v1beta/openai">Gemini</option>
+            <option value="https://api.groq.com/openai/v1">Groq</option>
+            <option value="https://openrouter.ai/api/v1">OpenRouter</option>
+          </datalist>
+        </div>
+        <div class="item">
+          <label class="label" for="aiModel">モデル名<small>空なら自動</small></label>
+          <input id="aiModel" type="text" data-key="aiModel" data-type="text" placeholder="例 gpt-4o-mini">
+        </div>
+        <div class="item">
+          <label class="label" for="aiKey">APIキー<small>クラウドのAIだけ。このブラウザの中だけに保存します</small></label>
+          <input id="aiKey" type="password" data-key="aiKey" data-type="text" autocomplete="off">
+        </div>
+        <p class="warn">クラウドのAIを使うと、投稿の本文がそのサービスに送られます。</p>
+      </div>
+      <div class="item col">
+        <div class="row">
+          <button id="aiTest" type="button" class="btn dark">接続テスト</button>
+          <button id="aiPrepare" type="button" class="btn" hidden>Chrome内蔵AIを準備する</button>
+          <button id="aiClear" type="button" class="link">AIが覚えた結果を消す</button>
+        </div>
+        <div id="aiResult" class="result" hidden></div>
+      </div>
+    </section>
+
+    <section id="s-people">
+      <h2>お気に入り・隠した人</h2>
+      <p class="desc">小窓のカードの下の ☆ と 🚫 で足せます。× で外します。</p>
+      <div class="item col">
+        <div class="label">お気に入りの主<small>この人の部屋はいつも一番上に出ます</small></div>
+        <div id="favList" class="chips"></div>
+      </div>
+      <div class="item col">
+        <div class="label">隠した人</div>
+        <div id="hiddenList" class="chips"></div>
+      </div>
+    </section>
+
+    <section id="s-data">
+      <h2>データ</h2>
+      <div class="item">
+        <div class="label">設定を書き出す<small>タブ・絞り込み・お気に入りなどをファイルに保存します（APIキーは入りません）</small></div>
+        <button id="exportBtn" type="button" class="btn">書き出す</button>
+      </div>
+      <div class="item">
+        <div class="label">設定を読み込む<small>書き出したファイルから戻します</small></div>
+        <label class="btn">読み込む<input id="importFile" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      <div class="item">
+        <div class="label">すべて初期に戻す<small>設定・タブ・お気に入り・コピーの記録などを消します</small></div>
+        <button id="resetAll" type="button" class="btn danger">初期に戻す</button>
+      </div>
+    </section>
+
+    <section id="s-about">
+      <h2>この拡張について</h2>
+      <div class="item">
+        <div class="label">今の版<small id="updateText"></small></div>
+        <div class="row"><b id="ver"></b><button id="checkUpdate" type="button" class="btn">更新を確認</button></div>
+      </div>
+      <div class="item">
+        <div class="label">チュートリアル<small>次に小窓を開いたときに、もう一度始まります</small></div>
+        <button id="replayTutorial" type="button" class="btn">もう一度見る</button>
+      </div>
+      <div class="item">
+        <div class="label">使い方</div>
+        <div class="row"><a href="help.html" target="_blank">使い方のページ</a><a id="repoLink" href="#" target="_blank">公開ページ（GitHub）</a></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+  <script src="common.js"></script>
+  <script src="ai.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

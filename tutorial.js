@@ -1,7 +1,7 @@
 // はじめてのチュートリアル（画面の部品を順番に光らせて説明する）
 // 初めて開いたときに自動で始まり、上の「？」でいつでも見直せる
 
-const TUTORIAL_VER = 1; // 説明を大きく変えたら上げる（もう一度見てもらう）
+const TUTORIAL_VER = 2; // 説明を大きく変えたら上げる（もう一度見てもらう）
 
 const TUTORIAL_STEPS = [
   { sel: null, title: "ようこそ！", text: "Yahoo!リアルタイム検索の募集を、この小窓でサッと見られます。\n使い方を1分で案内します。" },
@@ -10,12 +10,11 @@ const TUTORIAL_STEPS = [
   { sel: ".card .roomBtn", fallback: "#list", title: "ルーム番号をコピー", text: "黒いボタンを押すとルーム番号がコピーされます。\nコピーした部屋は薄くなり、二度押ししません。" },
   { sel: ".card .tags", fallback: "#list", title: "読み取った条件", text: "回数・主と求の倍率・途中抜けなどをタグにして出します。\n「人数 @4 → @1」は、あと何人かの移り変わりです。" },
   { sel: ".card .footBtn", fallback: "#list", title: "お気に入り・隠す", text: "☆ でお気に入りの主に（いつも一番上に出ます）。\n🚫 でその人の投稿を隠せます。" },
-  { sel: "#filterToggle", title: "絞り込み", text: "自分の倍率・空き人数・回数などで部屋を絞れます。\n自動更新の間隔や通知もここで変えます。", open: true },
+  { sel: "#filterToggle", title: "絞り込み", text: "自分の倍率・空き人数・回数などで部屋を絞れます。\n「〆を隠す」「同じ人は最新だけ」もここです。", open: true },
   { sel: "#myRate", title: "自分の倍率", text: "入れておくと、これより高い「求」の部屋を隠します。", open: true },
-  { sel: "#notify", title: "新しい部屋の通知", text: "小窓を閉じていても、条件に合う新しい部屋が出たら通知します。", open: true },
-  { sel: "#useAi", title: "AIで読み取る", text: "オンにすると、PCのAI（Ollama など）で倍率や条件をより正しく読みます。\nなくても普通に使えます。", open: true },
   { sel: "#compose", title: "募集文を作る", text: "自分で部屋を立てるときに。入れた内容から募集文を作って、コピーかXに投稿できます。" },
   { sel: "#popout", title: "別ウィンドウ", text: "別ウィンドウで開いて、画面の横に置いておけます。" },
+  { sel: "#openSettings", title: "設定", text: "通知・自動更新の間隔・AIで読み取る・お気に入りの管理などは、この ⚙ から。\n小窓を閉じていても、新しい部屋を通知します。" },
   { sel: "#help", title: "これで終わり！", text: "この「？」でいつでも見直せます。\n詳しい説明は「使い方のページ」をどうぞ。" }
 ];
 
