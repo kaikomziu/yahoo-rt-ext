@@ -20,6 +20,8 @@ const DEFAULT_SETTING = {
   aiModel: "",
   aiKey: "",
   notify: true,     // 条件に合う新しい部屋が出たら通知する
+  notifyIdle: false, // 離席中（5分さわっていない・画面ロック・スリープ）も通知する
+  quietHours: "",   // おやすみ時間（例 "0-7" は0時〜7時は通知しない。空で使わない）
   oldMin: 30,       // これより前の投稿は薄く表示する（分、0 で薄くしない）
   copiedKeepHours: 3, // コピーした部屋を薄くしておく時間
   hiddenUsers: [],  // 隠した人（screenName）

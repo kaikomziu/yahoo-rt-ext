@@ -81,8 +81,18 @@
         </select>
       </div>
       <div class="item">
-        <label class="label" for="notify">新しい部屋を通知<small>条件に合う新しい部屋が出たら、画面の端に通知します。同じ部屋は一度だけ</small></label>
+        <label class="label" for="notify">新しい部屋を通知<small>条件に合う新しい部屋が出たら、画面の端に通知します。同じ部屋は一度だけ。通知は1つにまとめて溜めません</small></label>
         <input type="checkbox" class="sw" id="notify" data-key="notify" data-type="check">
+      </div>
+      <div class="item">
+        <label class="label" for="notifyIdle">離席中も通知<small>オフなら、5分さわっていないとき・画面ロック中・スリープ中は通知しません（溜めて後から出すこともしません）</small></label>
+        <input type="checkbox" class="sw" id="notifyIdle" data-key="notifyIdle" data-type="check">
+      </div>
+      <div class="item">
+        <label class="label" for="quietHours">おやすみ時間<small>この時間は通知しません</small></label>
+        <select id="quietHours" data-key="quietHours">
+          <option value="">使わない</option><option value="22-7">22時〜7時</option><option value="23-7">23時〜7時</option><option value="0-7">0時〜7時</option><option value="0-8">0時〜8時</option><option value="1-9">1時〜9時</option><option value="2-10">2時〜10時</option>
+        </select>
       </div>
       <div class="item">
         <div class="label">通知のテスト<small>出ないときは Windows の「設定 → システム → 通知」でブラウザの通知を確かめてください</small></div>

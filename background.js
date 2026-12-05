@@ -47,7 +47,7 @@ async function checkNew() {
     const items = filterEntries(tl.entry || [], setting, enhance);
     const fresh = items.filter(it => it.e.createdAt > lastSeen && !(it.info.room && copied[it.info.room]));
     const n = fresh.length;
-    if (setting.notify) await notifyRooms(fresh);
+    await maybeNotify(items, setting);
     const { updateInfo } = await chrome.storage.local.get("updateInfo");
     const idle = updateInfo && updateInfo.hasUpdate ? "↑" : "";
     chrome.action.setBadgeText({ text: n ? (n > 99 ? "99+" : String(n)) : idle });
@@ -56,7 +56,36 @@ async function checkNew() {
   }
 }
 
-// 新しい部屋を通知する（同じ部屋は一度だけ）
+// 通知してよい時間か（おやすみ時間 "0-7" など）
+function inQuietHours(spec, date = new Date()) {
+  const m = String(spec || "").match(/^(\d{1,2})-(\d{1,2})$/);
+  if (!m) return false;
+  const from = Number(m[1]) % 24, to = Number(m[2]) % 24, h = date.getHours();
+  if (from === to) return false;
+  return from < to ? h >= from && h < to : h >= from || h < to;
+}
+
+// 前回の確認より後に出た部屋だけを通知する
+// 古い投稿・寝ている間に溜まった投稿はまとめて出さない
+const NOTIFY_MAX_AGE = 15 * 60; // これより前の投稿は通知しない（秒）
+async function maybeNotify(items, setting) {
+  const now = Math.floor(Date.now() / 1000);
+  const { notifyMark = 0 } = await chrome.storage.local.get("notifyMark");
+  // 次の確認では、今回見た投稿より新しいものだけを対象にする（通知しなかったときも進める）
+  const newest = items.reduce((m, it) => Math.max(m, it.e.createdAt || 0), notifyMark);
+  await chrome.storage.local.set({ notifyMark: Math.max(newest, notifyMark) });
+  if (!setting.notify || !notifyMark) return; // 初回は基準を作るだけ
+  if (inQuietHours(setting.quietHours)) return;
+  if (!setting.notifyIdle) {
+    const state = await chrome.idle.queryState(300).catch(() => "active");
+    if (state !== "active") return;
+  }
+  const since = Math.max(notifyMark, now - NOTIFY_MAX_AGE);
+  const list = items.filter(it => it.e.createdAt > since);
+  if (list.length) await notifyRooms(list);
+}
+
+// 新しい部屋を通知する（同じ部屋は一度だけ。通知は1つを上書きして溜めない）
 async function notifyRooms(items) {
   const { notified = {} } = await chrome.storage.local.get("notified");
   const now = Math.floor(Date.now() / 1000);
@@ -74,7 +103,9 @@ async function notifyRooms(items) {
   const message = list.length === 1
     ? `${line(list[0])}\n${(list[0].e.displayText || "").replace(/\tSTART\t|\tEND\t/g, "").slice(0, 80)}`
     : list.slice(0, 4).map(line).join("\n");
-  chrome.notifications.create("rooms-" + Date.now(), {
+  // 前の通知は消して、いつも1つだけにする
+  await clearRoomNotices();
+  chrome.notifications.create("rooms", {
     type: "basic",
     iconUrl: "icons/icon128.png",
     title,
@@ -82,6 +113,12 @@ async function notifyRooms(items) {
     priority: 1,
     silent: false
   });
+}
+
+// この拡張が出した部屋の通知を全部消す（前の版で溜まった分も）
+async function clearRoomNotices() {
+  const all = await chrome.notifications.getAll().catch(() => ({}));
+  await Promise.all(Object.keys(all).filter(id => id.startsWith("rooms")).map(id => chrome.notifications.clear(id)));
 }
 
 // 小窓を別ウィンドウで開く（もう開いていれば前に出す）
@@ -115,6 +152,8 @@ chrome.runtime.onInstalled.addListener(details => {
   if (details.reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("help.html") });
 });
 chrome.runtime.onStartup.addListener(setupAlarm);
+// 更新したときも、前の版で溜まった通知を片付ける
+chrome.runtime.onInstalled.addListener(() => clearRoomNotices());
 chrome.alarms.onAlarm.addListener(a => {
   if (a.name === "check") checkNew();
   if (a.name === "update") runUpdateCheck();
@@ -152,6 +191,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return;
   if (msg.type === "clearBadge") {
     chrome.action.setBadgeText({ text: "" });
+    // 小窓で見たら、出ている通知も片付ける
+    clearRoomNotices();
     return;
   }
   // 小窓から「更新を確認して」と頼まれた時
