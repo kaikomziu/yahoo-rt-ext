@@ -186,7 +186,7 @@ async function refresh() {
     highlightAfter = lastSeen;
     copied = await loadCopied();
     render();
-    ai.request(lastEntries);
+    requestAi();
     // 見た所までを記録して、アイコンの新着数を消す
     lastSeen = Math.max(lastSeen, ...lastEntries.map(e => e.createdAt));
     await saveSeen(query, lastSeen);
@@ -365,11 +365,11 @@ $("reset").addEventListener("click", async () => {
 // ---------- ローカルAI ----------
 
 const AI_STATE_TEXT = {
-  unavailable: "このChromeでは使えません（Chrome 138以降・空き22GB以上・GPU 4GB超かメモリ16GB以上が必要）",
+  unavailable: "ローカルAIが見つかりません。Ollama（ollama.com）を入れて起動し、ollama pull qwen3:8b でモデルを入れてください（Chrome 138以降なら内蔵AIも使えます）",
   downloadable: "初回はAIモデルのダウンロード（数GB）が必要です",
   downloading: "AIモデルをダウンロード中…",
   available: "",
-  error: "AIの準備に失敗しました",
+  error: "AIが動きませんでした",
   none: ""
 };
 
@@ -377,11 +377,16 @@ function renderAiState() {
   $("useAi").checked = ai.enabled;
   let text = ai.enabled ? AI_STATE_TEXT[ai.state] || "" : "";
   if (ai.enabled && ai.state === "downloading" && ai.progress) text = `AIモデルをダウンロード中… ${Math.floor(ai.progress * 100)}%`;
-  if (ai.enabled && ai.state === "available") text = ai.queue.length ? `AIが読み取り中…（残り${ai.queue.length}件）` : "AIが読み取った投稿には「AI」と出ます";
+  if (ai.enabled && ai.state === "error" && ai.error) text = `AIが動きませんでした: ${ai.error}`;
+  if (ai.enabled && ai.state === "available") {
+    const who = ai.engine === "ollama" ? `Ollama（${ai.model}）` : "Chrome内蔵AI";
+    text = ai.queue.length ? `${who}で読み取り中…（残り${ai.queue.length}件）` : `${who}を使用中。AIが読み取った投稿には「AI」と出ます`;
+  }
   $("aiState").textContent = text;
   // 他で始まったダウンロードの続きも、ボタンを押さないと再開できない
-  const needClick = ai.state === "downloadable" || ai.state === "error" || (ai.state === "downloading" && !ai.progress);
+  const needClick = ai.state === "downloadable" || ai.state === "unavailable" || ai.state === "error" || (ai.state === "downloading" && !ai.progress);
   $("aiPrepare").hidden = !(ai.enabled && needClick);
+  $("aiPrepare").textContent = ai.state === "downloadable" || ai.state === "downloading" ? "AIを準備する" : "もう一度探す";
 }
 
 ai.onChange = () => {
@@ -389,9 +394,15 @@ ai.onChange = () => {
   if (lastEntries.length) render();
 };
 
+// 表示している投稿を先に、残りを後に読ませる
+function requestAi() {
+  const shown = filterEntries(lastEntries, { ...setting, myRate: 0, leftFilter: "all", minTimes: 0, maxTimes: 0, roomOnly: false }).map(it => it.e);
+  ai.request([...shown, ...lastEntries]);
+}
+
 async function startAi() {
   renderAiState();
-  if (ai.state === "available") ai.request(lastEntries);
+  if (ai.state === "available") requestAi();
 }
 
 $("useAi").addEventListener("change", async () => {
@@ -405,8 +416,10 @@ $("useAi").addEventListener("change", async () => {
 // モデルのダウンロードはボタンを押したとき（クリックの直後）にしか始められない
 $("aiPrepare").addEventListener("click", async () => {
   try {
-    ai.state = "downloading";
-    renderAiState();
+    $("aiState").textContent = "AIを探しています…";
+    await ai.checkState();
+    if (ai.state === "unavailable") { renderAiState(); return; }
+    if (ai.engine === "chrome" && ai.state !== "available") { ai.state = "downloading"; renderAiState(); }
     await ai.prepare();
     toast("ローカルAIの準備ができました");
     await startAi();
@@ -464,7 +477,7 @@ async function initUpdate() {
   renderTabs();
   fillFilterInputs();
   initUpdate();
-  await ai.init(setting.useAi);
+  await ai.init(setting.useAi, setting);
   renderAiState();
   await openQuery();
   const sec = Number(setting.autoRefreshSec);

@@ -58,6 +58,31 @@ chrome.alarms.onAlarm.addListener(a => {
   if (a.name === "update") runUpdateCheck();
 });
 
+// Ollama は拡張からの送り元（Origin）を断るので、Ollama あての通信だけ Origin を外す
+async function ensureOllamaRule() {
+  await chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [1],
+    addRules: [{
+      id: 1,
+      priority: 1,
+      action: { type: "modifyHeaders", requestHeaders: [{ header: "origin", operation: "remove" }] },
+      condition: {
+        regexFilter: "^http://(127\\.0\\.0\\.1|localhost):\\d+/",
+        initiatorDomains: [chrome.runtime.id],
+        resourceTypes: ["xmlhttprequest", "other"]
+      }
+    }]
+  });
+}
+
+async function callOllama(msg) {
+  await ensureOllamaRule();
+  const res = await fetch(msg.url, msg.body
+    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg.body) }
+    : { cache: "no-store" });
+  return { ok: res.ok, status: res.status, text: await res.text() };
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return;
   if (msg.type === "clearBadge") {
@@ -67,6 +92,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // 小窓から「更新を確認して」と頼まれた時
   if (msg.type === "checkUpdate") {
     checkUpdate().then(info => sendResponse(info)).catch(err => sendResponse({ error: String(err) }));
+    return true;
+  }
+  // ローカルAI（Ollama）に問い合わせる
+  if (msg.type === "ollama") {
+    callOllama(msg).then(sendResponse).catch(err => sendResponse({ ok: false, status: 0, error: String(err) }));
     return true;
   }
   // 小窓のfetchが通らない環境向けに、代わりに取りにいく
