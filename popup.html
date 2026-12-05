@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="updateBar" hidden>
+    <span id="updateText"></span>
+    <a id="updateDl" href="#" target="_blank">ダウンロード</a>
+    <a id="updateHow" href="#" target="_blank">入れ替え方</a>
+  </div>
+  <header>
+    <!-- 検索語のタブ -->
+    <nav id="tabs"></nav>
+
+    <form id="searchForm">
+      <input id="q" type="text" placeholder="キーワード（/ で区切ると全部含む投稿）" autocomplete="off">
+      <button type="submit" id="refresh" title="検索・更新">↻</button>
+    </form>
+
+    <button id="filterToggle" type="button">
+      <span>絞り込み</span><span id="filterCount"></span><span class="caret">▾</span>
+    </button>
+    <div id="filterPanel" hidden>
+      <div class="frow">
+        <label for="myRate">自分の倍率</label>
+        <input id="myRate" type="number" min="0" max="999" placeholder="例 230"><span>%</span>
+        <span class="hint">これより高い「求」は隠す</span>
+      </div>
+      <div class="frow">
+        <label for="leftFilter">空き</label>
+        <select id="leftFilter">
+          <option value="all">すべて</option>
+          <option value="one">あと1人だけ</option>
+          <option value="two">2人以上空き</option>
+        </select>
+      </div>
+      <div class="frow">
+        <label for="minTimes">回数</label>
+        <input id="minTimes" type="number" min="0" max="99" placeholder="下限"><span>〜</span>
+        <input id="maxTimes" type="number" min="0" max="99" placeholder="上限"><span>回</span>
+      </div>
+      <div class="frow checks">
+        <label class="toggle"><input type="checkbox" id="roomOnly"> ルーム番号ありだけ</label>
+        <label class="toggle"><input type="checkbox" id="hideClosed"> 〆を隠す</label>
+        <label class="toggle"><input type="checkbox" id="onePerUser"> 同じ人は最新だけ</label>
+      </div>
+      <div class="frow end">
+        <button id="clearFilter" type="button" class="link">絞り込みを解除</button>
+        <button id="reset" type="button" class="link" title="タブを setting.json の検索語に戻す">タブを初期に戻す</button>
+      </div>
+    </div>
+  </header>
+  <div id="status">読み込み中…</div>
+  <main id="list"></main>
+  <div id="toast"></div>
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

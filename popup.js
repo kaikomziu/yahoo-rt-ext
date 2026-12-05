@@ -1,0 +1,415 @@
+// 小窓の処理（共通処理は common.js）
+const $ = id => document.getElementById(id);
+const $list = $("list");
+const $status = $("status");
+const $q = $("q");
+const $refresh = $("refresh");
+const $tabs = $("tabs");
+const $toast = $("toast");
+
+const ORIGINS = { origins: ["https://*.yahoo.co.jp/*"] };
+let setting = { ...DEFAULT_SETTING, tabs: [DEFAULT_SETTING.query], activeTab: 0 };
+let copied = {};        // コピーした部屋 { ルーム番号: コピーした時刻 }
+let lastSeen = 0;       // このタブで最後に見た投稿の時刻
+let highlightAfter = 0; // 今の一覧で「新着」にする基準
+let lastEntries = [];
+let lastUpdated = 0;
+let loadingId = 0;      // タブを素早く切り替えた時に古い結果で上書きしないため
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+function toast(msg) {
+  $toast.textContent = msg;
+  $toast.classList.add("show");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $toast.classList.remove("show"), 1400);
+}
+
+function ago(sec) {
+  const d = Math.floor(Date.now() / 1000) - sec;
+  if (d < 60) return "たった今";
+  if (d < 3600) return `${Math.floor(d / 60)}分前`;
+  if (d < 86400) return `${Math.floor(d / 3600)}時間前`;
+  const t = new Date(sec * 1000);
+  return `${t.getMonth() + 1}/${t.getDate()}`;
+}
+
+// \tSTART\t〜\tEND\t をハイライトにする
+function renderText(box, text) {
+  text.split(/\tSTART\t|\tEND\t/).forEach((p, i) => {
+    box.appendChild(i % 2 ? el("mark", null, p) : document.createTextNode(p));
+  });
+}
+
+// ---------- 保存まわり ----------
+
+async function saveOverride(patch) {
+  const { overrides = {} } = await chrome.storage.local.get("overrides");
+  await chrome.storage.local.set({ overrides: { ...overrides, ...patch } });
+}
+
+async function saveTabs() {
+  await chrome.storage.local.set({ tabs: setting.tabs, activeTab: setting.activeTab });
+}
+
+// 「見た所」はタブ（検索語）ごとに覚える
+async function loadSeen(query) {
+  const { seen = {} } = await chrome.storage.local.get("seen");
+  return seen[query] || Math.floor(Date.now() / 1000); // 初めての検索語は全部を新着にしない
+}
+async function saveSeen(query, ts) {
+  const { seen = {} } = await chrome.storage.local.get("seen");
+  seen[query] = ts;
+  await chrome.storage.local.set({ seen });
+}
+
+// ---------- タブ ----------
+
+function tabLabel(q) {
+  return q ? splitQuery(q).join(" ") : "新しい検索";
+}
+
+function renderTabs() {
+  const only = setting.tabs.length === 1;
+  const nodes = setting.tabs.map((q, i) => {
+    const t = el("div", "tab" + (i === setting.activeTab ? " active" : "") + (only ? " only" : ""));
+    t.title = q || "検索語を入れてください";
+    t.appendChild(el("span", "label", tabLabel(q)));
+    if (!only) {
+      const x = el("span", "x", "×");
+      x.title = "このタブを消す";
+      x.addEventListener("click", ev => { ev.stopPropagation(); removeTab(i); });
+      t.appendChild(x);
+    }
+    t.addEventListener("click", () => switchTab(i));
+    return t;
+  });
+  const add = el("button", "addTab", "+");
+  add.title = "検索語のタブを足す";
+  add.addEventListener("click", addTab);
+  $tabs.replaceChildren(...nodes, add);
+  $tabs.querySelector(".tab.active")?.scrollIntoView({ inline: "nearest" });
+}
+
+async function switchTab(i) {
+  if (i === setting.activeTab) return;
+  setting.activeTab = i;
+  setting.query = setting.tabs[i];
+  await saveTabs();
+  $q.value = setting.query;
+  renderTabs();
+  lastEntries = [];
+  $list.replaceChildren();
+  await openQuery();
+}
+
+async function addTab() {
+  if (setting.tabs.length >= 8) { toast("タブは8個までです"); return; }
+  setting.tabs.push("");
+  setting.activeTab = setting.tabs.length - 1;
+  setting.query = "";
+  await saveTabs();
+  $q.value = "";
+  renderTabs();
+  lastEntries = [];
+  $list.replaceChildren(el("div", "empty", "上の欄に検索語を入れて Enter"));
+  $status.textContent = "";
+  $q.focus();
+}
+
+async function removeTab(i) {
+  if (setting.tabs.length <= 1) return;
+  setting.tabs.splice(i, 1);
+  if (setting.activeTab >= setting.tabs.length) setting.activeTab = setting.tabs.length - 1;
+  else if (i < setting.activeTab) setting.activeTab--;
+  const changed = setting.query !== setting.tabs[setting.activeTab];
+  setting.query = setting.tabs[setting.activeTab];
+  await saveTabs();
+  $q.value = setting.query;
+  renderTabs();
+  if (changed) { lastEntries = []; await openQuery(); }
+}
+
+// 今のタブの検索語で開き直す
+async function openQuery() {
+  if (!setting.query) {
+    $list.replaceChildren(el("div", "empty", "上の欄に検索語を入れて Enter"));
+    $status.textContent = "";
+    return;
+  }
+  lastSeen = await loadSeen(setting.query);
+  await refresh();
+}
+
+// ---------- 取得 ----------
+
+async function ensurePermission() {
+  if (await chrome.permissions.contains(ORIGINS)) return true;
+  $status.textContent = "yahoo.co.jp へのアクセス許可が必要です。";
+  $status.classList.add("error");
+  const btn = el("button", null, "アクセスを許可する");
+  btn.id = "grant";
+  btn.addEventListener("click", async () => {
+    if (await chrome.permissions.request(ORIGINS)) refresh();
+  });
+  $list.replaceChildren(btn);
+  return false;
+}
+
+// 小窓からの直接取得は通らない環境があるので、裏側（background.js）に取りに行ってもらう
+async function search(query) {
+  const q = splitQuery(query).join(" ");
+  const url = `${API}?p=${encodeURIComponent(q)}&results=${setting.results || 40}`;
+  const r = await chrome.runtime.sendMessage({ type: "fetchJson", url });
+  if (!r) throw new Error("裏側から応答がありません");
+  if (!r.ok) throw new Error(r.error || `HTTP ${r.status}`);
+  return JSON.parse(r.text).timeline || { head: {}, entry: [] };
+}
+
+async function refresh() {
+  if (!setting.query) return;
+  const myId = ++loadingId;
+  const query = setting.query;
+  $status.classList.remove("error");
+  $refresh.classList.add("spin");
+  try {
+    if (!(await ensurePermission())) return;
+    const tl = await search(query);
+    if (myId !== loadingId) return; // 途中でタブが変わった
+    lastEntries = tl.entry || [];
+    lastUpdated = Date.now();
+    highlightAfter = lastSeen;
+    copied = await loadCopied();
+    render();
+    // 見た所までを記録して、アイコンの新着数を消す
+    lastSeen = Math.max(lastSeen, ...lastEntries.map(e => e.createdAt));
+    await saveSeen(query, lastSeen);
+    chrome.runtime.sendMessage({ type: "clearBadge" }).catch(() => {});
+  } catch (err) {
+    if (myId !== loadingId) return;
+    const ver = chrome.runtime.getManifest().version;
+    $status.textContent = `取得に失敗しました（v${ver}）: ${err.message}`;
+    $status.classList.add("error");
+  } finally {
+    if (myId === loadingId) $refresh.classList.remove("spin");
+  }
+}
+
+// ---------- 表示 ----------
+
+async function copyRoom(card, room) {
+  try {
+    await navigator.clipboard.writeText(room);
+    copied[room] = Math.floor(Date.now() / 1000);
+    await chrome.storage.local.set({ copied });
+    toast(`ルーム番号 ${room} をコピーしました`);
+    render();
+  } catch {
+    toast("コピーできませんでした");
+  }
+}
+
+function renderCard({ e, info, dup }) {
+  const now = Math.floor(Date.now() / 1000);
+  const age = now - e.createdAt;
+  const joined = info.room && copied[info.room];
+  const card = el("div", "card");
+  if (joined) card.classList.add("joined");
+  else if (e.createdAt > highlightAfter) card.classList.add("new");
+  else if (age > 30 * 60) card.classList.add("old"); // 30分以上前は薄く
+
+  // 1行目：ルーム番号・残り人数・時間
+  const top = el("div", "top");
+  if (info.room) {
+    const btn = el("button", "roomBtn" + (joined ? " copied" : ""));
+    btn.append(document.createTextNode(info.room), el("small", null, joined ? "コピー済" : "コピー"));
+    btn.title = "クリックでルーム番号をコピー";
+    btn.addEventListener("click", () => copyRoom(card, info.room));
+    top.appendChild(btn);
+  } else {
+    top.appendChild(el("span", "noRoom", "ルーム番号なし"));
+  }
+  if (info.left) top.appendChild(el("span", "left" + (info.left === 1 ? " one" : ""), `あと${info.left}人`));
+  if (joined) top.appendChild(el("span", "joinedMark", `${ago(copied[info.room])}にコピー`));
+  const time = el("span", "time" + (age < 180 ? " fresh" : ""), ago(e.createdAt));
+  time.title = new Date(e.createdAt * 1000).toLocaleString("ja-JP");
+  top.appendChild(time);
+  card.appendChild(top);
+
+  // 読み取れた条件をタグに
+  const tags = [];
+  if (info.times) tags.push(`${info.times}回`);
+  if (info.host) tags.push(`主 ${info.host}%`);
+  if (info.want) tags.push(`求 ${info.want}%`);
+  if (info.closed) tags.push("〆");
+  if (tags.length) {
+    const box = el("div", "tags");
+    tags.forEach(t => box.appendChild(el("span", "tag", t)));
+    card.appendChild(box);
+  }
+
+  const text = el("div", "text");
+  renderText(text, e.displayText || "");
+  card.appendChild(text);
+
+  const thumbs = (e.media || []).map(m => m.item && m.item.thumbnailImageUrl).filter(Boolean);
+  if (thumbs.length) {
+    const box = el("div", "thumbs");
+    thumbs.slice(0, 4).forEach(src => { const i = el("img"); i.src = src; i.alt = ""; box.appendChild(i); });
+    card.appendChild(box);
+  }
+
+  // 下段：投稿者・Xで開く
+  const foot = el("div", "foot");
+  const av = el("img", "avatar"); av.src = e.profileImage || ""; av.alt = "";
+  foot.append(av, el("span", "who", `${e.name} @${e.screenName}`));
+  if (dup > 1) foot.appendChild(el("span", "dup", `（ほか${dup - 1}件）`));
+  const open = el("button", "open", "Xで開く");
+  open.addEventListener("click", () => chrome.tabs.create({ url: `https://x.com/${e.screenName}/status/${e.id}` }));
+  foot.appendChild(open);
+  card.appendChild(foot);
+
+  return card;
+}
+
+function render() {
+  if (!setting.query) return;
+  const items = filterEntries(lastEntries, setting);
+  if (!items.length) {
+    $list.replaceChildren(el("div", "empty", lastEntries.length ? "条件に合う部屋がありません" : "見つかりませんでした"));
+  } else {
+    const keep = $list.scrollTop;
+    $list.replaceChildren(...items.map(renderCard));
+    $list.scrollTop = keep;
+  }
+  let s = `${items.length}件`;
+  if (items.filtered) s += `（絞り込みで${items.filtered}件非表示）`;
+  $status.textContent = s + `・${statusTime()}`;
+}
+
+function statusTime() {
+  if (!lastUpdated) return "";
+  const s = Math.floor((Date.now() - lastUpdated) / 1000);
+  return s < 5 ? "今更新" : `${s}秒前に更新`;
+}
+
+// ---------- 絞り込み ----------
+
+const FILTER_INPUTS = {
+  myRate: { el: $("myRate"), type: "num" },
+  leftFilter: { el: $("leftFilter"), type: "val" },
+  minTimes: { el: $("minTimes"), type: "num" },
+  maxTimes: { el: $("maxTimes"), type: "num" },
+  roomOnly: { el: $("roomOnly"), type: "check" },
+  hideClosed: { el: $("hideClosed"), type: "check" },
+  onePerUser: { el: $("onePerUser"), type: "check" }
+};
+
+function fillFilterInputs() {
+  for (const [key, { el: input, type }] of Object.entries(FILTER_INPUTS)) {
+    if (type === "check") input.checked = !!setting[key];
+    else if (type === "num") input.value = Number(setting[key]) > 0 ? setting[key] : "";
+    else input.value = setting[key];
+  }
+  updateFilterCount();
+}
+
+function updateFilterCount() {
+  const n = activeFilterCount(setting);
+  $("filterCount").textContent = n ? String(n) : "";
+}
+
+for (const [key, { el: input, type }] of Object.entries(FILTER_INPUTS)) {
+  input.addEventListener(type === "num" ? "input" : "change", async () => {
+    setting[key] = type === "check" ? input.checked : type === "num" ? (Number(input.value) || 0) : input.value;
+    updateFilterCount();
+    render();
+    await saveOverride({ [key]: setting[key] });
+  });
+}
+
+$("filterToggle").addEventListener("click", async () => {
+  const panel = $("filterPanel");
+  panel.hidden = !panel.hidden;
+  $("filterToggle").classList.toggle("open", !panel.hidden);
+  await chrome.storage.local.set({ filterOpen: !panel.hidden });
+});
+
+$("clearFilter").addEventListener("click", async () => {
+  const patch = { myRate: 0, leftFilter: "all", minTimes: 0, maxTimes: 0, roomOnly: false };
+  Object.assign(setting, patch);
+  fillFilterInputs();
+  render();
+  await saveOverride(patch);
+  toast("絞り込みを解除しました");
+});
+
+$("reset").addEventListener("click", async () => {
+  setting.tabs = setting.baseTabs.slice();
+  setting.activeTab = 0;
+  setting.query = setting.tabs[0];
+  await saveTabs();
+  $q.value = setting.query;
+  renderTabs();
+  toast("タブを setting.json の検索語に戻しました");
+  await openQuery();
+});
+
+// ---------- 検索欄 ----------
+
+$("searchForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const q = $q.value.trim();
+  if (q && q !== setting.query) {
+    setting.query = q;
+    setting.tabs[setting.activeTab] = q;
+    await saveTabs();
+    renderTabs();
+    lastEntries = [];
+    await openQuery();
+  } else {
+    refresh();
+  }
+});
+
+// ---------- 新しい版のお知らせ ----------
+
+function showUpdate(info) {
+  if (!info || !info.hasUpdate) return;
+  $("updateText").textContent = `新しい版 v${info.latest} があります（今は v${chrome.runtime.getManifest().version}）`;
+  $("updateDl").href = info.zipUrl || info.pageUrl;
+  $("updateHow").href = `https://github.com/${REPO}#新しい版に入れ替えるとき`;
+  $("updateBar").hidden = false;
+}
+
+async function initUpdate() {
+  const { updateInfo } = await chrome.storage.local.get("updateInfo");
+  showUpdate(updateInfo);
+  // 1時間以上確認していなければ、裏側に確認してもらう
+  if (!updateInfo || Date.now() - updateInfo.checkedAt > 60 * 60 * 1000) {
+    const info = await chrome.runtime.sendMessage({ type: "checkUpdate" }).catch(() => null);
+    if (info && !info.error) showUpdate(info);
+  }
+}
+
+// ---------- 起動 ----------
+
+(async () => {
+  setting = await loadSetting();
+  const { filterOpen } = await chrome.storage.local.get("filterOpen");
+  if (filterOpen) { $("filterPanel").hidden = false; $("filterToggle").classList.add("open"); }
+  $q.value = setting.query;
+  renderTabs();
+  fillFilterInputs();
+  initUpdate();
+  await openQuery();
+  const sec = Number(setting.autoRefreshSec);
+  if (sec > 0) setInterval(refresh, Math.max(sec, 10) * 1000);
+  // 経過時間の表示を進める
+  setInterval(() => { if (lastEntries.length) render(); }, 15000);
+})();
