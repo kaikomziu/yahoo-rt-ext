@@ -58,7 +58,7 @@ chrome.alarms.onAlarm.addListener(a => {
   if (a.name === "update") runUpdateCheck();
 });
 
-// Ollama は拡張からの送り元（Origin）を断るので、Ollama あての通信だけ Origin を外す
+// Ollama などは拡張からの送り元（Origin）を断るので、PCの中のサーバーあての通信だけ Origin を外す
 async function ensureOllamaRule() {
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [1],
@@ -75,11 +75,14 @@ async function ensureOllamaRule() {
   });
 }
 
-async function callOllama(msg) {
+// ローカルAI・クラウドのAIに問い合わせる（body があれば POST）
+async function callAi(msg) {
   await ensureOllamaRule();
+  // 返事が来ないときは打ち切る（探すときは短く、読み取りは長めに待つ）
+  const signal = AbortSignal.timeout(msg.body ? 120000 : 4000);
   const res = await fetch(msg.url, msg.body
-    ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(msg.body) }
-    : { cache: "no-store" });
+    ? { method: "POST", headers: { "Content-Type": "application/json", ...(msg.headers || {}) }, body: JSON.stringify(msg.body), signal }
+    : { cache: "no-store", headers: msg.headers || {}, signal });
   return { ok: res.ok, status: res.status, text: await res.text() };
 }
 
@@ -94,9 +97,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     checkUpdate().then(info => sendResponse(info)).catch(err => sendResponse({ error: String(err) }));
     return true;
   }
-  // ローカルAI（Ollama）に問い合わせる
-  if (msg.type === "ollama") {
-    callOllama(msg).then(sendResponse).catch(err => sendResponse({ ok: false, status: 0, error: String(err) }));
+  // AIに問い合わせる
+  if (msg.type === "aiFetch" || msg.type === "ollama") {
+    callAi(msg).then(sendResponse).catch(err => sendResponse({ ok: false, status: 0, error: String(err) }));
     return true;
   }
   // 小窓のfetchが通らない環境向けに、代わりに取りにいく

@@ -365,7 +365,7 @@ $("reset").addEventListener("click", async () => {
 // ---------- ローカルAI ----------
 
 const AI_STATE_TEXT = {
-  unavailable: "ローカルAIが見つかりません。Ollama（ollama.com）を入れて起動し、ollama pull qwen3:8b でモデルを入れてください（Chrome 138以降なら内蔵AIも使えます）",
+  unavailable: "AIが見つかりません。Ollama（ollama.com）か LM Studio などを入れて起動するか、「OpenAI互換」でクラウドのAIを設定してください",
   downloadable: "初回はAIモデルのダウンロード（数GB）が必要です",
   downloading: "AIモデルをダウンロード中…",
   available: "",
@@ -375,18 +375,38 @@ const AI_STATE_TEXT = {
 
 function renderAiState() {
   $("useAi").checked = ai.enabled;
+  $("aiEngine").value = ai.mode;
+  $("aiEngine").hidden = !ai.enabled;
+  $("aiCustom").hidden = !(ai.enabled && ai.mode === "openai");
   let text = ai.enabled ? AI_STATE_TEXT[ai.state] || "" : "";
+  if (ai.enabled && ai.state === "unavailable" && ai.error) text = ai.error;
   if (ai.enabled && ai.state === "downloading" && ai.progress) text = `AIモデルをダウンロード中… ${Math.floor(ai.progress * 100)}%`;
   if (ai.enabled && ai.state === "error" && ai.error) text = `AIが動きませんでした: ${ai.error}`;
   if (ai.enabled && ai.state === "available") {
-    const who = ai.engine === "ollama" ? `Ollama（${ai.model}）` : "Chrome内蔵AI";
+    const who = ai.engine === "chrome" ? "Chrome内蔵AI" : `${ai.label}（${ai.model}）`;
     text = ai.queue.length ? `${who}で読み取り中…（残り${ai.queue.length}件）` : `${who}を使用中。AIが読み取った投稿には「AI」と出ます`;
   }
   $("aiState").textContent = text;
   // 他で始まったダウンロードの続きも、ボタンを押さないと再開できない
   const needClick = ai.state === "downloadable" || ai.state === "unavailable" || ai.state === "error" || (ai.state === "downloading" && !ai.progress);
-  $("aiPrepare").hidden = !(ai.enabled && needClick);
+  $("aiPrepare").hidden = !(ai.enabled && needClick && ai.mode !== "openai");
   $("aiPrepare").textContent = ai.state === "downloadable" || ai.state === "downloading" ? "AIを準備する" : "もう一度探す";
+}
+
+function fillAiInputs() {
+  $("aiUrl").value = setting.aiUrl || "";
+  $("aiModel").value = setting.aiModel || "";
+  $("aiKey").value = setting.aiKey || "";
+}
+
+// 種類や接続先を変えたら探し直す
+async function reconnectAi() {
+  ai.configure(setting);
+  ai.queue = [];
+  $("aiState").textContent = "AIを探しています…";
+  await ai.checkState();
+  render();
+  await startAi();
 }
 
 ai.onChange = () => {
@@ -413,6 +433,28 @@ $("useAi").addEventListener("change", async () => {
   await startAi();
 });
 
+$("aiEngine").addEventListener("change", async () => {
+  setting.aiEngine = $("aiEngine").value;
+  await saveOverride({ aiEngine: setting.aiEngine });
+  await reconnectAi();
+});
+
+$("aiConnect").addEventListener("click", async () => {
+  const url = $("aiUrl").value.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//.test(url)) { toast("URLは http:// か https:// で始めてください"); return; }
+  // PCの外のサービスは、そのサイトへのアクセス許可が要る（クリック直後にしか聞けない）
+  const local = /^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
+  if (!local) {
+    const origin = new URL(url).origin + "/*";
+    const ok = await chrome.permissions.request({ origins: [origin] }).catch(() => false);
+    if (!ok) { toast("アクセスが許可されませんでした"); return; }
+  }
+  Object.assign(setting, { aiUrl: url, aiModel: $("aiModel").value.trim(), aiKey: $("aiKey").value.trim() });
+  await saveOverride({ aiUrl: setting.aiUrl, aiModel: setting.aiModel, aiKey: setting.aiKey });
+  await reconnectAi();
+  if (ai.state === "available") toast(`${ai.label} につながりました`);
+});
+
 // モデルのダウンロードはボタンを押したとき（クリックの直後）にしか始められない
 $("aiPrepare").addEventListener("click", async () => {
   try {
@@ -421,7 +463,7 @@ $("aiPrepare").addEventListener("click", async () => {
     if (ai.state === "unavailable") { renderAiState(); return; }
     if (ai.engine === "chrome" && ai.state !== "available") { ai.state = "downloading"; renderAiState(); }
     await ai.prepare();
-    toast("ローカルAIの準備ができました");
+    toast("AIの準備ができました");
     await startAi();
   } catch (e) {
     console.warn(e);
@@ -477,6 +519,7 @@ async function initUpdate() {
   renderTabs();
   fillFilterInputs();
   initUpdate();
+  fillAiInputs();
   await ai.init(setting.useAi, setting);
   renderAiState();
   await openQuery();

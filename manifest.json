@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "リアルタイム検索ウォッチャー",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Yahoo!リアルタイム検索の結果を小窓で見る",
   "icons": {
     "16": "icons/icon16.png",
@@ -25,5 +25,9 @@
     "https://*.yahoo.co.jp/*",
     "http://127.0.0.1/*",
     "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ]
 }

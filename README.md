@@ -13,10 +13,11 @@ Yahoo!リアルタイム検索の結果を、Chromeの小窓でサッと見ら�
 - コピーした部屋は薄くして、二度押ししないように
 - 検索語をタブでいくつも登録して切り替え（`/` で区切ると全部の言葉を含む投稿だけ）
 - 絞り込み：自分の倍率より高い「求」を隠す／空き人数／回数／ルーム番号ありだけ／〆を隠す／同じ人は最新だけ
-- ローカルAIで倍率・人数などを読み取る（任意。絞り込み欄の「ローカルAIで読み取る」）
-  - [Ollama](https://ollama.com) が動いていればそれを使う（例: `ollama pull qwen3:8b`。Vivaldi などでも使える）
-  - なければ Chrome 内蔵AI（Gemini Nano、Chrome 138以降）
-  - モデルは `setting.json` の `"ollamaModel"` で指定もできる（省略時は入っているものを自動で選ぶ）
+- AIで倍率・人数などを読み取る（任意。絞り込み欄の「AIで読み取る」）
+  - **自動で探す**：Ollama → LM Studio / Jan / llama.cpp / KoboldCpp → Chrome内蔵AI の順に、PCで動いているものを使う
+  - **Ollama**：[ollama.com](https://ollama.com) から入れて `ollama pull qwen3:8b`
+  - **OpenAI互換**：URL・モデル名・APIキーを入れて接続。PCのAI（LM Studio なら `http://127.0.0.1:1234/v1`）も、OpenAI・Gemini・Groq・OpenRouter などクラウドのAIも使える（クラウドだと投稿の本文がそのサービスに送られる）
+  - **Chrome内蔵AI**：Gemini Nano（Google Chrome 138以降）
 - 閉じていても新しい募集の数をアイコンに表示
 - 新しい版が出たら小窓でお知らせ
 

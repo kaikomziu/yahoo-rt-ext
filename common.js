@@ -14,7 +14,11 @@ const DEFAULT_SETTING = {
   minTimes: 0,
   maxTimes: 0,
   roomOnly: false,  // ルーム番号がある投稿だけ
-  useAi: false      // Chrome 内蔵のローカルAIで本文を読み取る
+  useAi: false,     // AIで本文を読み取る
+  aiEngine: "auto", // auto / ollama / openai / chrome
+  aiUrl: "",        // OpenAI互換の接続先（例 http://127.0.0.1:1234/v1）
+  aiModel: "",
+  aiKey: ""
 };
 
 // 更新の確認先（GitHub の Releases）

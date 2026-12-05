@@ -47,9 +47,33 @@
         <label class="toggle"><input type="checkbox" id="onePerUser"> 同じ人は最新だけ</label>
       </div>
       <div class="frow ai">
-        <label class="toggle"><input type="checkbox" id="useAi"> ローカルAIで読み取る</label>
+        <label class="toggle"><input type="checkbox" id="useAi"> AIで読み取る</label>
+        <select id="aiEngine" title="使うAIの種類">
+          <option value="auto">自動で探す</option>
+          <option value="ollama">Ollama</option>
+          <option value="openai">OpenAI互換（LM Studio・クラウド）</option>
+          <option value="chrome">Chrome内蔵AI</option>
+        </select>
         <button id="aiPrepare" type="button" class="link" hidden>AIを準備する</button>
         <span id="aiState" class="hint"></span>
+      </div>
+      <div id="aiCustom" class="frow aicustom" hidden>
+        <input id="aiUrl" type="text" list="aiUrls" placeholder="接続先URL（例 http://127.0.0.1:1234/v1）" autocomplete="off">
+        <datalist id="aiUrls">
+          <option value="http://127.0.0.1:1234/v1">LM Studio</option>
+          <option value="http://127.0.0.1:1337/v1">Jan</option>
+          <option value="http://127.0.0.1:8080/v1">llama.cpp</option>
+          <option value="http://127.0.0.1:5001/v1">KoboldCpp</option>
+          <option value="http://127.0.0.1:11434/v1">Ollama（OpenAI互換）</option>
+          <option value="https://api.openai.com/v1">OpenAI</option>
+          <option value="https://generativelanguage.googleapis.com/v1beta/openai">Gemini</option>
+          <option value="https://api.groq.com/openai/v1">Groq</option>
+          <option value="https://openrouter.ai/api/v1">OpenRouter</option>
+        </datalist>
+        <input id="aiModel" type="text" placeholder="モデル名（空なら自動）" autocomplete="off">
+        <input id="aiKey" type="password" placeholder="APIキー（クラウドのみ）" autocomplete="off">
+        <button id="aiConnect" type="button">接続</button>
+        <span class="hint">クラウドのAIを使うと、投稿の本文がそのサービスに送られます。APIキーはこのブラウザの中だけに保存します</span>
       </div>
       <div class="frow end">
         <button id="clearFilter" type="button" class="link">絞り込みを解除</button>
